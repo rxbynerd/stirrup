@@ -12,8 +12,9 @@ import (
 // get the reasoning-class omissions, because a gateway may serve tools
 // through its own Responses translation.
 func TestGPT6_ChatCompletionsRules(t *testing.T) {
-	levels := []string{"low", "medium", "high", "xhigh", "max"}
-	for _, model := range []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna"} {
+	levels := []string{"low", "medium", "high", "xhigh"}
+	gatewayLevels := []string{"low", "medium", "high", "xhigh", "max"}
+	for _, model := range []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna", "gpt-6.3-astra"} {
 		t.Run(model, func(t *testing.T) {
 			must := require.New(t)
 			o := DefaultRegistry().Resolve(Target{ProviderType: "openai-compatible", Model: model}).BehaviourFlags.OpenAI
@@ -24,16 +25,16 @@ func TestGPT6_ChatCompletionsRules(t *testing.T) {
 			must.Equal(levels, o.ReasoningEffortLevels)
 		})
 	}
-	// OpenRouter accepts tools and reasoning_effort on its Chat
-	// Completions surface for gpt-6 (probed 2026-10-29), so the gateway
-	// rule carries the effort list but not the tools rejection.
+	// OpenRouter accepts tools and reasoning_effort, max included, on its
+	// Chat Completions surface for gpt-6, so the gateway rule carries the
+	// wider effort list and no tools rejection.
 	for _, model := range []string{"openai/gpt-6-luna", "openai/gpt-6.1-sol"} {
 		t.Run(model, func(t *testing.T) {
 			must := require.New(t)
 			o := DefaultRegistry().Resolve(Target{ProviderType: "openai-compatible", Model: model}).BehaviourFlags.OpenAI
 			must.True(o.OmitSamplingParams)
 			must.False(o.ToolsRequireResponses, "first-party-only flags leaked onto gateway id: %+v", o)
-			must.Equal(levels, o.ReasoningEffortLevels)
+			must.Equal(gatewayLevels, o.ReasoningEffortLevels)
 		})
 	}
 }

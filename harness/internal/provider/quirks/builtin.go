@@ -36,13 +36,13 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-compatible",
 			ModelMatch:   "gpt-6*",
-			Description:  "OpenAI gpt-6 family: omit sampling params, strict tools, reasoning_effort low..max; tools require openai-responses",
-			LastVerified: Date("2026-09-29"),
+			Description:  "OpenAI gpt-6 family: omit sampling params, strict tools, reasoning_effort low..xhigh (max is a 400 on Chat Completions); tools require openai-responses (probed on gpt-6-astra, gpt-6-luna and the 6.1 to 6.3 models)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				applyOpenAIReasoningClass(q)
 				q.BehaviourFlags.OpenAI.StrictMode = true
 				q.BehaviourFlags.OpenAI.ToolsRequireResponses = true
-				q.BehaviourFlags.OpenAI.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
+				q.BehaviourFlags.OpenAI.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh"}
 			},
 		},
 		{
@@ -77,8 +77,8 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-compatible",
 			ModelMatch:   "*/gpt-6*",
-			Description:  "OpenAI gpt-6 family via gateway prefix: omit sampling params, reasoning_effort low..max (OpenRouter Chat Completions accepted low and high with tools and max without, probed 2026-10-29, with no reasoning tokens reported at any level; medium and xhigh documented first-party only)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "OpenAI gpt-6 family via gateway prefix: omit sampling params, reasoning_effort low..max (OpenRouter Chat Completions accepted low, xhigh and max with tools, probed on openai/gpt-6.3-astra and openai/gpt-6.2-sol; medium and high documented)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				applyOpenAIReasoningClass(q)
 				q.BehaviourFlags.OpenAI.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh", "max"}

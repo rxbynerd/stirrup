@@ -130,6 +130,7 @@ func TestOpenAIAdapter_RejectsBeforeSend(t *testing.T) {
 		{"gpt-6 tools", effortParams("gpt-6-astra", "", true), `use provider type "openai-responses"`},
 		{"gpt-5.6 tools", effortParams("gpt-5.6-sol", "", true), `use provider type "openai-responses"`},
 		{"gpt-6 minimal", effortParams("gpt-6-sol", "minimal", false), `reasoningEffort "minimal" is not supported`},
+		{"gpt-6 max", effortParams("gpt-6.3-astra", "max", false), `reasoningEffort "max" is not supported`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
