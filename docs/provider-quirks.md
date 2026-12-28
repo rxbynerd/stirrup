@@ -565,23 +565,24 @@ test catch malformed paths at registry-build time.
 | `anthropic`         | `claude-sonnet-4-6*` | Anthropic Claude Sonnet 4.6: effort `low`/`medium`/`high`/`max` |
 | `anthropic`         | `claude-opus-4-7*` | Anthropic Claude Opus 4.7: omit sampling params (400 on non-default temperature/top_p); effort `low`..`max` |
 | `anthropic`         | `claude-opus-4-8*` | Anthropic Claude Opus 4.8: same as `claude-opus-4-7*` |
-| `anthropic`         | `claude-sonnet-5*` | Anthropic Claude Sonnet 5 / 5.5: same as `claude-opus-4-7*` |
-| `anthropic`         | `claude-opus-5*`   | Anthropic Claude Opus 5 / 5.5: same as `claude-opus-4-7*` |
-| `anthropic`         | `claude-fable-5*`  | Anthropic Claude Fable 5 / 5.1: same as `claude-opus-4-7*` |
+| `anthropic`         | `claude-sonnet-5*` | Anthropic Claude Sonnet 5.x: same as `claude-opus-4-7*` (probed on 5, 5.5 and 5.6) |
+| `anthropic`         | `claude-opus-5*`   | Anthropic Claude Opus 5.x: same as `claude-opus-4-7*` (probed on 5, 5.5 and 5.6) |
+| `anthropic`         | `claude-fable-5*`  | Anthropic Claude Fable 5.x: same as `claude-opus-4-7*` (probed on 5, 5.1 and 5.2) |
 | `anthropic`         | `claude-mythos-5*` | Anthropic Claude Mythos 5.x: same as `claude-opus-4-7*` (documented, not probed) |
 | `anthropic`         | `claude-sonnet-5-[5-9]*`, `claude-opus-5-[5-9]*` | `tool_choice` auto only (`any`/`tool` are a 400; probed on 5.5 and 5.6, inferred for later 5.x) |
 | `anthropic`         | `claude-fable-5-[1-9]`, `claude-fable-5-[1-9][^0-9]*`, `claude-mythos-5-[1-9]`, `claude-mythos-5-[1-9][^0-9]*` | `tool_choice` auto only (probed on Fable 5.1 and 5.2, documented for Mythos 5.1 and 5.2, inferred for later 5.x) |
 | `anthropic`         | `claude-opus-4-[5-8]*` | Anthropic Claude Opus 4.5–4.8: native BM25 tool search with `defer_loading` (probed on `claude-opus-4-5`, first turn only) |
 | `anthropic`         | `claude-sonnet-4-[5-6]*` | Anthropic Claude Sonnet 4.5–4.6: native BM25 tool search with `defer_loading` (probed on `claude-sonnet-4-6` including the `pause_turn` resend; Sonnet 4.5 not probed) |
 | `anthropic`         | `claude-haiku-4-5*` | Anthropic Claude Haiku 4.5: native BM25 tool search with `defer_loading` (probed: stream, replay, router switch, `pause_turn`, batch) |
-| `anthropic`         | `claude-opus-5*`   | Anthropic Claude Opus 5 / 5.5: native BM25 tool search with `defer_loading` (probed on `claude-opus-5-5`, first turn only) |
-| `anthropic`         | `claude-sonnet-5*` | Anthropic Claude Sonnet 5 / 5.5: native BM25 tool search with `defer_loading` (probed on `claude-sonnet-5-5`: first turn, unanswered-call resend (no paused turn produced), trimmed history) |
+| `anthropic`         | `claude-opus-5*`   | Anthropic Claude Opus 5.x: native BM25 tool search with `defer_loading` (probed on `claude-opus-5-5`, first turn only, and `claude-opus-5-6`, first turn and replay) |
+| `anthropic`         | `claude-sonnet-5*` | Anthropic Claude Sonnet 5.x: native BM25 tool search with `defer_loading` (probed on `claude-sonnet-5-5`: first turn, unanswered-call resend (no paused turn produced), trimmed history; `claude-sonnet-5-6`: first turn and replay) |
 | `anthropic`         | `claude-haiku-5*`  | Anthropic Claude Haiku 5.5: native BM25 tool search with `defer_loading` (probed, first turn only) |
-| `anthropic`         | `claude-fable-5*`  | Anthropic Claude Fable 5 / 5.1: native BM25 tool search with `defer_loading` (probed on `claude-fable-5-1`, first turn only) |
-| `anthropic`         | `claude-mythos-5*` | Anthropic Claude Mythos 5 / 5.1: native BM25 tool search with `defer_loading` (documented, not probed) |
+| `anthropic`         | `claude-fable-5*`  | Anthropic Claude Fable 5.x: native BM25 tool search with `defer_loading` (probed on `claude-fable-5-1`, first turn only, and `claude-fable-5-2`, first turn and replay) |
+| `anthropic`         | `claude-mythos-5*` | Anthropic Claude Mythos 5.x: native BM25 tool search with `defer_loading` (documented, not probed) |
 | `openai-responses`  | `gpt-5.[4-9]*`     | OpenAI Responses gpt-5.4 and later 5.x: hosted `tool_search` with `defer_loading` (probed on `gpt-5.4-mini`: stream, verbatim replay, namespaces, batch; `gpt-5.5` first turn only; see [providers.md](providers.md#hosted-tool-search)). Endpoint profile `openai` only |
 | `openai-responses`  | `gpt-6*`           | OpenAI Responses gpt-6 family: hosted `tool_search` with `defer_loading` (probed on `gpt-6-luna` and `gpt-6-astra`, first turn only). Endpoint profile `openai` only |
-| `anthropic`         | `claude-opus-4-[7-8]*`, `claude-opus-5*`, `claude-sonnet-5*`, `claude-fable-5*`, `claude-mythos-5*` | Structured outputs via `output_config.format` `json_schema` (documented, not probed) |
+| `anthropic`         | `claude-opus-4-[7-8]*`, `claude-mythos-5*` | Structured outputs via `output_config.format` `json_schema` (documented, not probed) |
+| `anthropic`         | `claude-opus-5*`, `claude-sonnet-5*`, `claude-fable-5*` | Structured outputs via `output_config.format` `json_schema` (probed beside `effort` on `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-fable-5-2`, 2026-12-28; inferred for the other ids) |
 | `anthropic`         | `claude-haiku-5*`  | Anthropic Claude Haiku 5.5: structured outputs via `output_config.format` `json_schema`, alone and beside `effort` (probed 2026-10-29: schema-conformant verdict) |
 | `openai-compatible` | `gpt-5*`, `gpt-6*` | Structured outputs via `response_format` `json_schema` with `strict: true` (documented, not probed) |
 | `openai-compatible` | `*/gpt-5*`         | OpenAI gpt-5 family via gateway prefix: structured outputs via `response_format`; enforcement depends on the gateway (probed on `openai/gpt-5-nano` via OpenRouter 2026-10-29: schema-conformant verdict) |
@@ -988,7 +989,7 @@ prompt-only JSON contract applies. The schema body is never logged.
 
 | Adapter | Wire field | Probed |
 |---|---|---|
-| `anthropic` | `output_config.format: {type: json_schema, schema}`, beside `output_config.effort`; the API takes no schema name and needs no beta header | `claude-haiku-5-5`, 2026-10-29: schema alone and beside `effort: low`, both returned a bare conformant object |
+| `anthropic` | `output_config.format: {type: json_schema, schema}`, beside `output_config.effort`; the API takes no schema name and needs no beta header | `claude-haiku-5-5`, 2026-10-29: schema alone and beside `effort: low`, both returned a bare conformant object. `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-fable-5-2`, 2026-12-28: beside `effort: low`, schema-conformant |
 | `openai-compatible` | `response_format: {type: json_schema, json_schema: {name, strict: true, schema}}` | `openai/gpt-5-nano` via OpenRouter, 2026-10-29: bare conformant object; first-party ids documented, not probed |
 | `openai-responses` | `text.format: {type: json_schema, name, strict: true, schema}` | documented, not probed; not probed on any gateway |
 | `gemini` | `generationConfig.responseFormat: [{text: {mimeType: APPLICATION_JSON, schema}}]`, the repeated field the Vertex AI v1 `GenerationConfig` reference documents; sent only when a rule advertises the capability, and no built-in rule does | not probed on Vertex AI, the only surface the adapter calls |

@@ -506,22 +506,22 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-sonnet-5*",
-			Description:  "Anthropic Claude Sonnet 5 / 5.5: omit sampling params (400 on non-default temperature/top_p); output_config.effort low..max",
-			LastVerified: Date("2026-09-29"),
+			Description:  "Anthropic Claude Sonnet 5.x: omit sampling params (400 on non-default temperature/top_p); output_config.effort low..max (probed on claude-sonnet-5, 5.5 and 5.6)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyAnthropicAdaptiveClass,
 		},
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-opus-5*",
-			Description:  "Anthropic Claude Opus 5 / 5.5: omit sampling params (400 on non-default temperature/top_p); output_config.effort low..max",
-			LastVerified: Date("2026-09-29"),
+			Description:  "Anthropic Claude Opus 5.x: omit sampling params (400 on non-default temperature/top_p); output_config.effort low..max (probed on claude-opus-5, 5.5 and 5.6)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyAnthropicAdaptiveClass,
 		},
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-fable-5*",
-			Description:  "Anthropic Claude Fable 5 / 5.1: omit sampling params (400 on non-default temperature/top_p); output_config.effort low..max",
-			LastVerified: Date("2026-09-29"),
+			Description:  "Anthropic Claude Fable 5.x: omit sampling params (400 on non-default temperature/top_p); output_config.effort low..max (probed on claude-fable-5, 5.1 and 5.2)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyAnthropicAdaptiveClass,
 		},
 		{
@@ -695,15 +695,15 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-opus-5*",
-			Description:  "Anthropic Claude Opus 5 / 5.5: structured outputs via output_config.format json_schema (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "Anthropic Claude Opus 5.x: structured outputs via output_config.format json_schema (probed on claude-opus-5-6 beside effort, inferred for the rest)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-sonnet-5*",
-			Description:  "Anthropic Claude Sonnet 5 / 5.5: structured outputs via output_config.format json_schema (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "Anthropic Claude Sonnet 5.x: structured outputs via output_config.format json_schema (probed on claude-sonnet-5-6 beside effort, inferred for the rest)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 		{
@@ -716,15 +716,15 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-fable-5*",
-			Description:  "Anthropic Claude Fable 5 / 5.1: structured outputs via output_config.format json_schema (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "Anthropic Claude Fable 5.x: structured outputs via output_config.format json_schema (probed on claude-fable-5-2 beside effort, inferred for the rest)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-mythos-5*",
-			Description:  "Anthropic Claude Mythos 5 / 5.1: structured outputs via output_config.format json_schema (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "Anthropic Claude Mythos 5.x: structured outputs via output_config.format json_schema (documented, not probed)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 		{
@@ -799,15 +799,15 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-opus-5*",
-			Description:  "Anthropic Claude Opus 5 / 5.5: native BM25 tool search with defer_loading (probed on claude-opus-5-5, first turn only)",
-			LastVerified: Date("2026-10-26"),
+			Description:  "Anthropic Claude Opus 5.x: native BM25 tool search with defer_loading (probed on claude-opus-5-5, first turn only, and claude-opus-5-6, first turn and replay)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyToolSearch("bm25"),
 		},
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-sonnet-5*",
-			Description:  "Anthropic Claude Sonnet 5 / 5.5: native BM25 tool search with defer_loading (probed on claude-sonnet-5-5: first turn, unanswered-call resend (no paused turn produced), trimmed history)",
-			LastVerified: Date("2026-10-26"),
+			Description:  "Anthropic Claude Sonnet 5.x: native BM25 tool search with defer_loading (probed on claude-sonnet-5-5: first turn, unanswered-call resend (no paused turn produced), trimmed history; claude-sonnet-5-6: first turn and replay)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyToolSearch("bm25"),
 		},
 		{
@@ -820,15 +820,15 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-fable-5*",
-			Description:  "Anthropic Claude Fable 5 / 5.1: native BM25 tool search with defer_loading (probed on claude-fable-5-1, first turn only)",
-			LastVerified: Date("2026-10-26"),
+			Description:  "Anthropic Claude Fable 5.x: native BM25 tool search with defer_loading (probed on claude-fable-5-1, first turn only, and claude-fable-5-2, first turn and replay)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyToolSearch("bm25"),
 		},
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-mythos-5*",
-			Description:  "Anthropic Claude Mythos 5 / 5.1: native BM25 tool search with defer_loading (documented, not probed)",
-			LastVerified: Date("2026-10-20"),
+			Description:  "Anthropic Claude Mythos 5.x: native BM25 tool search with defer_loading (documented, not probed)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyToolSearch("bm25"),
 		},
 		{
