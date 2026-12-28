@@ -130,7 +130,7 @@ active and Rule of Two is enforced.
     "provider": "anthropic",
     "model": "claude-sonnet-4-6",
     "cheapProvider": "anthropic",
-    "cheapModel": "claude-haiku-4-6",
+    "cheapModel": "claude-haiku-5-5",
     "expensiveProvider": "anthropic",
     "expensiveModel": "claude-sonnet-4-6",
     "expensiveTurnThreshold": 5,

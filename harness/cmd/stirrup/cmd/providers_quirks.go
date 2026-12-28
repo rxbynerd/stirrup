@@ -83,7 +83,7 @@ func init() {
 func addProvidersQuirksFlags(cmd *cobra.Command) {
 	f := cmd.Flags()
 	f.String("provider", "", "Provider type to resolve (e.g. openai-compatible, gemini, anthropic).")
-	f.String("model", "", "Model identifier to resolve (e.g. gpt-5-nano, gemini-3.1-pro-preview).")
+	f.String("model", "", "Model identifier to resolve (e.g. gpt-6-luna, gemini-3.1-pro-preview).")
 	f.String("base-url", "", "Base URL of an openai-compatible or openai-responses provider; derives the endpoint profile as a run does when --endpoint-profile is unset.")
 	f.String("endpoint-profile", "", "Endpoint profile of an openai-compatible or openai-responses provider (openai, azure-openai, bedrock-mantle, generic). Empty derives it from --base-url.")
 	_ = cmd.RegisterFlagCompletionFunc("endpoint-profile", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
