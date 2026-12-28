@@ -822,6 +822,7 @@ var anthropicRefusalCategories = map[string]bool{
 	"frontier_llm":         true,
 	"reasoning_extraction": true,
 	"general_harms":        true,
+	"cryptanalysis":        true,
 }
 
 // parseAnthropicStopDetails reads the documented refusal fields of

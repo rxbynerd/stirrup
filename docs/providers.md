@@ -264,7 +264,8 @@ ends with `stop_reason: "refusal"`, which becomes the run outcome
 verbatim. The adapter reads the `stop_details` object on the streamed
 `message_delta`: `type` (`"refusal"`), `category`, and `explanation`.
 `category` keeps the documented values (`cyber`, `bio`,
-`frontier_llm`, `reasoning_extraction`, `general_harms`), reports any
+`frontier_llm`, `reasoning_extraction`, `general_harms`,
+`cryptanalysis`), reports any
 other non-empty value as `other`, and is empty when the API sends
 null. `type` is capped at 64 bytes and `explanation` at 1 KiB, and a
 malformed field is dropped without discarding the others.

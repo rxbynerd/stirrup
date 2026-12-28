@@ -1323,6 +1323,11 @@ func TestParseAnthropicStopDetails_BoundsAndCategories(t *testing.T) {
 			want: types.StopDetails{Type: "refusal", Category: "reasoning_extraction"},
 		},
 		{
+			name: "cryptanalysis category kept",
+			raw:  `{"type":"refusal","category":"cryptanalysis"}`,
+			want: types.StopDetails{Type: "refusal", Category: "cryptanalysis"},
+		},
+		{
 			name: "undocumented category is other",
 			raw:  `{"type":"refusal","category":"new_policy_area"}`,
 			want: types.StopDetails{Type: "refusal", Category: "other"},
