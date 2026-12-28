@@ -88,11 +88,9 @@ reasoning text as it arrives, which the loop sends to the control
 plane as `thinking_delta` events after its secret carry (see
 [Control-stream scrubbing](security.md#control-stream-scrubbing)); the complete block remains the only
 thing persisted. A block whose reasoning text is empty, the
-`claude-sonnet-5-5` default, produces no `thinking_delta`. On
-`claude-opus-5-6` and `claude-sonnet-5-6`, a thinking block's summary
-arrives only after the reasoning in that block ends (documented,
-2026-12-28), so its `thinking_delta` events come in one burst rather
-than while the model thinks. See
+default from Opus 4.7 and Sonnet 5 on, produces no `thinking_delta`: the
+adapter does not send `thinking.display`, which is what requests a
+summary. See
 [Watching a run live](integration-guide.md#watching-a-run-live).
 
 Replayed thinking is billed as input. In one probe against
@@ -746,8 +744,11 @@ is automatic and the key only keeps cache accounting separate per key,
 so a chain of continued follow-ups shares one accounting group and
 every other run has its own. Summariser,
 LLM-judge and guard calls send no key. The Chat Completions adapter
-never sends one, since compatible servers may reject the field. This
-behaviour is documented, not probed.
+never sends one, since compatible servers may reject the field.
+Turn-to-turn caching with a key was probed on 2026-12-28 on
+`gpt-5.6-sol`, `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol` and
+`gpt-6.3-astra`; the routing and accounting rules are documented, not
+probed.
 
 OpenAI documents these request changes as breaking the cached prefix:
 `model`, the tool list (names, descriptions, schemas or order),
