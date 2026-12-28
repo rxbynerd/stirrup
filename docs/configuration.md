@@ -437,7 +437,7 @@ and `openai-responses`), whichever provider the error codes come from:
 
 | Response | Retried |
 |---|---|
-| 429 with `error.code` `insufficient_quota`, `credit_balance_exhausted`, `organization_spend_limit_exceeded`, `project_spend_limit_exceeded`, or `organization_usage_limit_exceeded`, or with `error.type` `insufficient_quota` | No: retrying cannot restore access until the limit is raised |
+| 429 with `error.code` `insufficient_quota`, `credit_balance_exhausted`, `organization_spend_limit_exceeded`, `project_spend_limit_exceeded`, `organization_usage_limit_exceeded`, `api_key_spend_limit_exceeded`, or `billing_not_active`, or with `error.type` `insufficient_quota` | No: retrying cannot restore access until the limit is raised |
 | 429 with any other code (for example `slow_down` or `rate_limit_exceeded`) or none | Yes, honouring `Retry-After` |
 | 503 `server_is_overloaded` | Yes, honouring `Retry-After` |
 | 403, including `misalignment_policy_violation` | No |
