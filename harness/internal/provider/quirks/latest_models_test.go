@@ -67,8 +67,8 @@ func TestGPT6_ResponsesRules(t *testing.T) {
 	})
 }
 
-// TestGPT5_ResponsesEffortRules pins the documented (not probed) GPT-5.4,
-// 5.5 and 5.6 Responses allow-lists and sampling suppression: none lists
+// TestGPT5_ResponsesEffortRules pins the GPT-5.4, 5.5 and 5.6 Responses
+// allow-lists and sampling suppression: none lists
 // minimal, only 5.6 lists max, and every one omits sampling params.
 func TestGPT5_ResponsesEffortRules(t *testing.T) {
 	upToXHigh := []string{"low", "medium", "high", "xhigh"}
@@ -80,7 +80,7 @@ func TestGPT5_ResponsesEffortRules(t *testing.T) {
 		omitSample bool
 	}{
 		{"gpt-5.4 allows up to xhigh and omits sampling", "gpt-5.4", upToXHigh, true},
-		{"gpt-5.4-nano inherits the gpt-5.4 rules", "gpt-5.4-nano", upToXHigh, true}, // inferred: only gpt-5.4 is documented
+		{"gpt-5.4-nano inherits the gpt-5.4 rules", "gpt-5.4-nano", upToXHigh, true},
 		{"gpt-5.5 allows up to xhigh and omits sampling", "gpt-5.5", upToXHigh, true},
 		{"dated gpt-5.5 snapshot matches gpt-5.5", "gpt-5.5-2026-04-23", upToXHigh, true},
 		{"gpt-5.6 sol allows max and omits sampling", "gpt-5.6-sol", upToMax, true},
@@ -164,7 +164,7 @@ func TestResponses_IncludeEncryptedReasoningRules(t *testing.T) {
 func TestResponses_ReplayOutputItemsRules(t *testing.T) {
 	cases := map[string]bool{
 		"gpt-5":             true,
-		"gpt-5.4-mini":      true, // inferred: only gpt-5.4 is documented
+		"gpt-5.4-mini":      true,
 		"gpt-5.6-sol":       true,
 		"gpt-6.1-sol":       true,
 		"o1":                true,

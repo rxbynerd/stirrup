@@ -407,8 +407,8 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-5*",
-			Description:  "OpenAI Responses gpt-5 family: strict tools, request encrypted reasoning, replay output items, omit sampling params (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "OpenAI Responses gpt-5 family: strict tools, request encrypted reasoning, replay output items, omit sampling params (strict and include probed on gpt-5.4 to gpt-5.6, replay on gpt-5.6-sol; temperature is a 400 on gpt-5.5 and gpt-5.6, and its omission is conservative on gpt-5.4, which accepts it; earlier gpt-5 ids documented)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				q.BehaviourFlags.OpenAI.StrictMode = true
 				q.BehaviourFlags.OpenAIResponses.IncludeEncryptedReasoning = true
@@ -419,8 +419,8 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "*",
-			Description:  "OpenAI Responses: prompt_cache_key from the loop's conversation cache key (documented, not probed)",
-			LastVerified: Date("2026-09-30"),
+			Description:  "OpenAI Responses: prompt_cache_key from the loop's conversation cache key (probed on gpt-5.4 through gpt-6.3-astra)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				q.BehaviourFlags.OpenAIResponses.PromptCacheKey = true
 			},
@@ -430,8 +430,8 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-5.4*",
-			Description:  "OpenAI Responses gpt-5.4: reasoning.effort low..xhigh (documented, not probed)",
-			LastVerified: Date("2026-09-30"),
+			Description:  "OpenAI Responses gpt-5.4: reasoning.effort low..xhigh (probed on gpt-5.4, gpt-5.4-mini and gpt-5.4-nano; max is a 400)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				q.BehaviourFlags.OpenAIResponses.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh"}
 			},
@@ -439,8 +439,8 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-5.5*",
-			Description:  "OpenAI Responses gpt-5.5: reasoning.effort low..xhigh (documented, not probed); omit sampling params (inferred)",
-			LastVerified: Date("2026-09-30"),
+			Description:  "OpenAI Responses gpt-5.5: reasoning.effort low..xhigh; omit sampling params (probed on gpt-5.5)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				q.BehaviourFlags.OpenAIResponses.OmitSamplingParams = true
 				q.BehaviourFlags.OpenAIResponses.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh"}
@@ -449,8 +449,8 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-5.6*",
-			Description:  "OpenAI Responses gpt-5.6 family: reasoning.effort low..max (documented, not probed); omit sampling params (inferred)",
-			LastVerified: Date("2026-09-30"),
+			Description:  "OpenAI Responses gpt-5.6 family: reasoning.effort low..max; omit sampling params (probed on gpt-5.6-sol and gpt-5.6-luna)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				q.BehaviourFlags.OpenAIResponses.OmitSamplingParams = true
 				q.BehaviourFlags.OpenAIResponses.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
@@ -470,8 +470,8 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-6*",
-			Description:  "OpenAI Responses gpt-6 family: gpt-5 reasoning rules plus omit sampling params, reasoning.effort low..max (documented, not probed)",
-			LastVerified: Date("2026-09-30"),
+			Description:  "OpenAI Responses gpt-6 family: gpt-5 reasoning rules plus omit sampling params, reasoning.effort low..max (probed on gpt-6-astra, gpt-6-luna and the 6.1 to 6.3 models)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				q.BehaviourFlags.OpenAI.StrictMode = true
 				q.BehaviourFlags.OpenAIResponses.IncludeEncryptedReasoning = true
@@ -752,15 +752,15 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-compatible",
 			ModelMatch:   "gpt-5*",
-			Description:  "OpenAI gpt-5 family: structured outputs via response_format json_schema strict (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "OpenAI gpt-5 family: structured outputs via response_format json_schema strict (probed on gpt-5.4 to gpt-5.6; earlier gpt-5 ids documented)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 		{
 			ProviderType: "openai-compatible",
 			ModelMatch:   "gpt-6*",
-			Description:  "OpenAI gpt-6 family: structured outputs via response_format json_schema strict (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "OpenAI gpt-6 family: structured outputs via response_format json_schema strict (probed on gpt-6-astra, gpt-6-luna and the 6.1 to 6.3 models)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 		{
@@ -787,15 +787,15 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-5*",
-			Description:  "OpenAI Responses gpt-5 family: structured outputs via text.format json_schema strict (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "OpenAI Responses gpt-5 family: structured outputs via text.format json_schema strict (probed on gpt-5.4 to gpt-5.6; earlier gpt-5 ids documented)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-6*",
-			Description:  "OpenAI Responses gpt-6 family: structured outputs via text.format json_schema strict (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "OpenAI Responses gpt-6 family: structured outputs via text.format json_schema strict (probed on gpt-6-astra, gpt-6-luna and the 6.1 to 6.3 models)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 
@@ -872,8 +872,8 @@ func BuiltinRules() []Rule {
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-6*",
 			Endpoint:     "openai",
-			Description:  "OpenAI Responses gpt-6 family: hosted tool_search with defer_loading (probed on gpt-6-luna and gpt-6-astra, first turn only)",
-			LastVerified: Date("2026-10-26"),
+			Description:  "OpenAI Responses gpt-6 family: hosted tool_search with defer_loading (probed on gpt-6-luna, gpt-6.1-terra and gpt-6.2 and 6.3 models: first turn and verbatim replay; gpt-6-astra first turn only)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyToolSearch("hosted"),
 		},
 	}

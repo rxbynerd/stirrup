@@ -158,8 +158,7 @@ func TestOpenAIAdapter_GatewayGPT6AllowsTools(t *testing.T) {
 // shape for the GPT-5.4+ and GPT-6 families: reasoning.effort is projected
 // where the model documents it, and temperature is omitted whenever an
 // effort is sent or the model rejects sampling params, which every
-// gpt-5 and o-series model does except gpt-5-chat. The GPT-5.x and
-// o-series rows are documented, not probed.
+// gpt-5 and o-series model does except gpt-5-chat.
 func TestResponsesRequest_GPT6ReasoningAndSampling(t *testing.T) {
 	cases := []struct {
 		name, model, effort string
@@ -188,8 +187,6 @@ func TestResponsesRequest_GPT6ReasoningAndSampling(t *testing.T) {
 			[]string{`"temperature":0.1`}, []string{`"reasoning"`}},
 		{"gpt-5.4 high sends effort and omits temperature", "gpt-5.4", "high",
 			[]string{`"reasoning":{"effort":"high"}`}, []string{`"temperature"`}},
-		// gpt-5.4-mini inherits the gpt-5.4 rule; only gpt-5.4 is documented,
-		// so this row is inferred.
 		{"gpt-5.4-mini sends xhigh effort and omits temperature", "gpt-5.4-mini", "xhigh",
 			[]string{`"reasoning":{"effort":"xhigh"}`}, []string{`"temperature"`}},
 		{"gpt-5.5 without effort omits temperature and reasoning", "gpt-5.5", "",

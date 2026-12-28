@@ -102,7 +102,7 @@ func TestResponsesContract_ToolEnabledRequestBody(t *testing.T) {
 // TestResponsesContract_GPT56RequestBody pins the outbound Responses request
 // for a GPT-5.6 reasoning turn: reasoning.effort projected, temperature
 // omitted despite a non-nil value, strict tools with a normalised schema, and
-// the encrypted-reasoning include. Documented, not probed.
+// the encrypted-reasoning include.
 func TestResponsesContract_GPT56RequestBody(t *testing.T) {
 	must := require.New(t)
 	params := types.StreamParams{

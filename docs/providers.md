@@ -675,7 +675,10 @@ or without an effort, mirroring the Chat Completions rules; only
 `gpt-5-chat` keeps it. OpenAI documents that the reasoning models
 reject sampling parameters unless the effort is `none`, and omitting
 them is accepted at every effort, so the rules omit them even for
-models whose default effort is `none`. None of this is probed.
+models whose default effort is `none`. OpenAI's API rejected
+`temperature` on `gpt-5.5`, `gpt-5.6` and the 6.x ids and accepted it on
+the `gpt-5.4` family, where the omission is conservative (probed
+2026-12-28).
 
 **Reasoning summaries.** When `reasoningSummary` is explicitly `auto`,
 a request that carries `reasoning.effort` also carries
@@ -709,9 +712,11 @@ decoding for that one tool while every other tool stays strict. The
 harness still validates every tool input against the schema before
 dispatch.
 
-The replay, include, GPT-5.x effort, and strict behaviour is
-documented, not probed: no live request against an OpenAI endpoint has
-exercised it.
+The include, effort, and strict behaviour is probed on OpenAI's API from
+`gpt-5.4` on. Output replay is probed on `gpt-5.6-sol` and the 6.x ids only
+(`gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol` and `gpt-6.3-astra`) and
+documented for the rest. The o-series and earlier `gpt-5` ids are
+documented only.
 
 **Prompt caching.** The Responses API caches automatically, with no
 breakpoint in the request: the cached prefix covers the tools,

@@ -277,8 +277,6 @@ func TestResponsesStrictMode_BuiltinRules(t *testing.T) {
 		wantStrict bool
 	}{
 		{"gpt-5", true},
-		// Inferred: gpt-5.4-mini inherits the gpt-5* rule; only gpt-5.4 is
-		// documented.
 		{"gpt-5.4-mini", true},
 		{"gpt-5.6-sol", true},
 		{"gpt-6-astra", true},

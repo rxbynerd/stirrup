@@ -551,14 +551,14 @@ test catch malformed paths at registry-build time.
 | `gemini`            | `gemini-3.7*`      | Gemini 3.7: tool results on `role:"user"` (same surface split as 3.6); omit deprecated sampling params; thinking levels `low`/`medium`/`high` (`minimal` is a 400 on Vertex and AI Studio alike) |
 | `gemini`            | `gemini-3.8*`      | Gemini 3.8: identical to `gemini-3.7*` (probed on both surfaces 2026-09-29) |
 | `openai-responses`  | `*`                | OpenAI Responses: typed input items, `max_output_tokens`, `store:false`; top-level `parallel_tool_calls`; accepts schema examples (#222, #332) |
-| `openai-responses`  | `*`                | OpenAI Responses: `prompt_cache_key` from the per-run cache key (documented, not probed) |
+| `openai-responses`  | `*`                | OpenAI Responses: `prompt_cache_key` from the per-run cache key (probed 2026-12-28) |
 | `openai-responses`  | `o[1-9]*`          | OpenAI Responses o-series: strict tools; request `reasoning.encrypted_content`; replay output items; omit sampling params (documented, not probed) |
-| `openai-responses`  | `gpt-5*`           | OpenAI Responses gpt-5 family: strict tools; request `reasoning.encrypted_content`; replay output items; omit sampling params (documented, not probed) |
-| `openai-responses`  | `gpt-5.4*`         | OpenAI Responses gpt-5.4: `reasoning.effort` `low`..`xhigh` (documented, not probed) |
-| `openai-responses`  | `gpt-5.5*`         | OpenAI Responses gpt-5.5: `reasoning.effort` `low`..`xhigh` (documented, not probed); omit sampling params (inferred) |
-| `openai-responses`  | `gpt-5.6*`         | OpenAI Responses gpt-5.6 family: `reasoning.effort` `low`..`max` (documented, not probed); omit sampling params (inferred) |
+| `openai-responses`  | `gpt-5*`           | OpenAI Responses gpt-5 family: strict tools; request `reasoning.encrypted_content`; replay output items; omit sampling params (strict and include probed on `gpt-5.4` to `gpt-5.6`, replay on `gpt-5.6-sol`; `temperature` is a 400 on `gpt-5.5` and `gpt-5.6`, and its omission is conservative on `gpt-5.4`, which accepts it; earlier ids documented) |
+| `openai-responses`  | `gpt-5.4*`         | OpenAI Responses gpt-5.4: `reasoning.effort` `low`..`xhigh` (probed 2026-12-28) |
+| `openai-responses`  | `gpt-5.5*`         | OpenAI Responses gpt-5.5: `reasoning.effort` `low`..`xhigh`; omit sampling params (probed 2026-12-28) |
+| `openai-responses`  | `gpt-5.6*`         | OpenAI Responses gpt-5.6 family: `reasoning.effort` `low`..`max`; omit sampling params (probed 2026-12-28) |
 | `openai-responses`  | `gpt-5-chat*`      | OpenAI Responses gpt-5-chat carve-out: accepts sampling params; no `reasoning.encrypted_content` include or output replay (inferred, not probed) |
-| `openai-responses`  | `gpt-6*`           | OpenAI Responses gpt-6 family: the `gpt-5*` reasoning rules plus omit sampling params and `reasoning.effort` `low`..`max` (documented, not probed) |
+| `openai-responses`  | `gpt-6*`           | OpenAI Responses gpt-6 family: the `gpt-5*` reasoning rules plus omit sampling params and `reasoning.effort` `low`..`max` (probed 2026-12-28) |
 | `anthropic`         | `*`                | Anthropic: `tool_choice.disable_parallel_tool_use` (#222) |
 | `anthropic`         | `*`                | Anthropic: tool examples on the native `input_examples` field (probed 2026-09-30) |
 | `anthropic`         | `*`                | Anthropic: prompt caching via `system` `cache_control` breakpoint plus top-level automatic `cache_control` (the latter on keyed requests only) |
@@ -582,14 +582,15 @@ test catch malformed paths at registry-build time.
 | `anthropic`         | `claude-fable-5*`  | Anthropic Claude Fable 5.x: native BM25 tool search with `defer_loading` (probed on `claude-fable-5-1`, first turn only, and `claude-fable-5-2`, first turn and replay) |
 | `anthropic`         | `claude-mythos-5*` | Anthropic Claude Mythos 5.x: native BM25 tool search with `defer_loading` (documented, not probed) |
 | `openai-responses`  | `gpt-5.[4-9]*`     | OpenAI Responses gpt-5.4 and later 5.x: hosted `tool_search` with `defer_loading` (probed on `gpt-5.4-mini`: stream, verbatim replay, namespaces, batch; `gpt-5.5` first turn only; see [providers.md](providers.md#hosted-tool-search)). Endpoint profile `openai` only |
-| `openai-responses`  | `gpt-6*`           | OpenAI Responses gpt-6 family: hosted `tool_search` with `defer_loading` (probed on `gpt-6-luna` and `gpt-6-astra`, first turn only). Endpoint profile `openai` only |
+| `openai-responses`  | `gpt-6*`           | OpenAI Responses gpt-6 family: hosted `tool_search` with `defer_loading` (probed on `gpt-6-luna`, `gpt-6.1-terra` and the 6.2 and 6.3 models: first turn and verbatim replay; `gpt-6-astra` first turn only). Endpoint profile `openai` only |
 | `anthropic`         | `claude-opus-4-[7-8]*`, `claude-mythos-5*` | Structured outputs via `output_config.format` `json_schema` (documented, not probed) |
 | `anthropic`         | `claude-opus-5*`, `claude-sonnet-5*`, `claude-fable-5*` | Structured outputs via `output_config.format` `json_schema` (probed beside `effort` on `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-fable-5-2`, 2026-12-28; inferred for the other ids) |
 | `anthropic`         | `claude-haiku-5*`  | Anthropic Claude Haiku 5.5: structured outputs via `output_config.format` `json_schema`, alone and beside `effort` (probed 2026-10-29: schema-conformant verdict) |
-| `openai-compatible` | `gpt-5*`, `gpt-6*` | Structured outputs via `response_format` `json_schema` with `strict: true` (documented, not probed) |
+| `openai-compatible` | `gpt-5*`, `gpt-6*` | Structured outputs via `response_format` `json_schema` with `strict: true` (probed on `gpt-5.4` onwards, 2026-12-28; earlier ids documented) |
 | `openai-compatible` | `*/gpt-5*`         | OpenAI gpt-5 family via gateway prefix: structured outputs via `response_format`; enforcement depends on the gateway (probed on `openai/gpt-5-nano` via OpenRouter 2026-10-29: schema-conformant verdict) |
 | `openai-compatible` | `*/gpt-6*`         | OpenAI gpt-6 family via gateway prefix: structured outputs via `response_format`; enforcement depends on the gateway (documented, not probed) |
-| `openai-responses`  | `gpt-5*`, `gpt-6*` | Structured outputs via `text.format` `json_schema` with `strict: true` (documented, not probed) |
+| `openai-compatible` | `~openai/gpt-[alst]*-latest` | The same for OpenRouter's GPT latest aliases (inferred) |
+| `openai-responses`  | `gpt-5*`, `gpt-6*` | Structured outputs via `text.format` `json_schema` with `strict: true` (probed on `gpt-5.4` onwards, 2026-12-28; earlier ids documented) |
 
 The structured-output rows set `OutputSchemaCapability`, described in
 [§3.4](#34-structured-outputs); no Gemini model carries one.
@@ -678,8 +679,12 @@ logs one WARN ([§5](#5-operator-surface)). Only a schema that does not
 parse as JSON still fails the request before send. The same
 three rules set `IncludeEncryptedReasoning` and `ReplayOutputItems`
 ([§3.1](#31-replayfields-rules)); the `gpt-5-chat*` carve-out clears
-both because the chat snapshots do not reason. All three flags are
-documented, not probed, and the carve-out is inferred.
+both because the chat snapshots do not reason. `StrictMode` and
+`IncludeEncryptedReasoning` are probed on OpenAI's API from `gpt-5.4` on;
+`ReplayOutputItems` is probed on `gpt-5.6-sol` and the 6.x ids only
+(`gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra`) and
+documented for the rest. The o-series and earlier `gpt-5` ids are
+documented only, and the carve-out is inferred.
 
 Strict normalisation makes every optional property required and
 nullable, so a model omits an optional argument by sending an explicit
@@ -710,7 +715,10 @@ such as GPT-5.4. On any other Responses model the adapter drops
 `temperature` whenever it sends a `reasoning.effort`, applying the
 GPT-6 guidance ("when reasoning effort is not none, remove
 temperature") to every model, and logs the same suppression warning.
-None of this has been probed on the Responses surface.
+The
+`temperature` rejection is probed on OpenAI's Responses API for `gpt-5.5`,
+`gpt-5.6` and the `gpt-6.x` models; the `gpt-5.4` family accepts it at its
+default effort (2026-12-28).
 
 The `gemini-3.6*` and `gemini-3.7*` rules sit alongside the broader
 `gemini-3*` rule rather than replacing it: glob resolution sorts by
@@ -922,8 +930,8 @@ Probed or documented acceptance (rows dated where probed):
 | Claude Opus 4.5 | `low` `medium` `high` (probed) |
 | GPT-6.x on `openai-responses` | `low` `medium` `high` `xhigh` `max` (probed 2026-12-28) |
 | GPT-6.x on OpenAI's Chat Completions | `low` `medium` `high` `xhigh` (probed 2026-12-28; `max` is a 400) |
-| GPT-5.6 Sol / Terra / Luna (`openai-responses` only) | `low` `medium` `high` `xhigh` `max` (documented) |
-| GPT-5.4 / 5.5 (`openai-responses` only) | `low` `medium` `high` `xhigh` (documented) |
+| GPT-5.6 Sol / Terra / Luna (`openai-responses` only) | `low` `medium` `high` `xhigh` `max` (probed on Sol and Luna 2026-12-28) |
+| GPT-5.4 / 5.5 (`openai-responses` only) | `low` `medium` `high` `xhigh` (probed 2026-12-28) |
 | DeepSeek v4 / V4.1 Flash (first-party) | all six; DeepSeek folds them onto `low`/`high`/`max` (documented) |
 | DeepSeek v4 / V4.1 Flash via OpenRouter | all six (probed 2026-10-18; some hosts return no reasoning at the lower levels) |
 | GLM-5.3 (`zai-glm` profile) | `low` `high` `max`; any other value silently becomes `max` (documented) |
@@ -998,8 +1006,8 @@ prompt-only JSON contract applies. The schema body is never logged.
 | Adapter | Wire field | Probed |
 |---|---|---|
 | `anthropic` | `output_config.format: {type: json_schema, schema}`, beside `output_config.effort`; the API takes no schema name and needs no beta header | `claude-haiku-5-5`, 2026-10-29: schema alone and beside `effort: low`, both returned a bare conformant object. `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-fable-5-2`, 2026-12-28: beside `effort: low`, schema-conformant |
-| `openai-compatible` | `response_format: {type: json_schema, json_schema: {name, strict: true, schema}}` | `openai/gpt-5-nano` via OpenRouter, 2026-10-29: bare conformant object; first-party ids documented, not probed |
-| `openai-responses` | `text.format: {type: json_schema, name, strict: true, schema}` | documented, not probed; not probed on any gateway |
+| `openai-compatible` | `response_format: {type: json_schema, json_schema: {name, strict: true, schema}}` | `openai/gpt-5-nano` via OpenRouter, 2026-10-29: bare conformant object. OpenAI's API, `gpt-5.4` onwards, 2026-12-28: accepted |
+| `openai-responses` | `text.format: {type: json_schema, name, strict: true, schema}` | OpenAI's API, `gpt-5.4` onwards, 2026-12-28: accepted; not probed on any gateway |
 | `gemini` | `generationConfig.responseFormat: [{text: {mimeType: APPLICATION_JSON, schema}}]`, the repeated field the Vertex AI v1 `GenerationConfig` reference documents; sent only when a rule advertises the capability, and no built-in rule does | not probed on Vertex AI, the only surface the adapter calls |
 | `bedrock` | nothing; logged at debug | n/a |
 | `replay` | nothing; the recorded response is replayed | n/a |
@@ -1028,7 +1036,7 @@ The rules are positive allow-lists: Claude 5.x and Opus 4.7 and 4.8;
 and gpt-5 and gpt-6 on both OpenAI wires, gateway-prefixed on Chat
 Completions too. Anthropic also documents the 4.5 and 4.6 generation;
 those carry no rule until probed. A model with no rule never receives
-the field. Most rules are documented, not probed, and a gateway may
+the field. Some rules are documented, not probed, and a gateway may
 accept the field without enforcing it or reject it outright. Two
 defences cover that: the judges' text parse runs on every response,
 and a judge whose schema-bearing request is refused with a 4xx (other
