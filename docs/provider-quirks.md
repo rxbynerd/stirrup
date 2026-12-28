@@ -248,6 +248,7 @@ type OpenAIResponsesBehaviourFlags struct {
     PromptCacheKey            bool                      // forward StreamParams.CacheKey as prompt_cache_key
     IncludeEncryptedReasoning bool                      // include:["reasoning.encrypted_content"] (reasoning families only)
     ReplayOutputItems         bool                      // replay captured output items verbatim (reasoning families only)
+    SystemAsDeveloperMessage  bool                      // system prompt as a developer input item, not instructions (gpt-6.2+)
 }
 
 type AnthropicBehaviourFlags struct {
@@ -378,6 +379,25 @@ a Responses request resolved with no rule is byte-identical:
   flags are separate because the include value and verbatim replay can
   fail independently on a future model; the rules test pins that they
   are set together.
+- `SystemAsDeveloperMessage` sends the system prompt as the first `input`
+  item, `{"type":"message","role":"developer","content":[{"type":"input_text","text":…}]}`,
+  and omits `instructions`. From GPT-6.2 on, OpenAI places `instructions`
+  after the input, so the system prompt is billed uncached on every turn:
+  with a prompt of about 3,400 tokens in a tool loop, the second turn
+  cached 1,901 of 5,360 input tokens on `gpt-6.2-sol` and 1,881 of 5,340 on
+  `gpt-6.3-astra`, against 5,276 and 5,256 with the developer item (probed
+  2026-12-28). GPT-6.1, GPT-6 and GPT-5.6 cache the prompt either way and
+  keep `instructions`. Without a system prompt no item is added. The batch
+  path builds the same shape.
+
+  On these models OpenAI also drops replayed reasoning after a history
+  edit (a change before it in `input`, or a tool added) with a 200 and an
+  `input_transformations` entry, where earlier models keep it. With the
+  system prompt inside `input`, a changed system prompt counts as such an
+  edit, which a change to `instructions` does not (probed on
+  `gpt-6.2-sol` and `gpt-6.3-astra`; the effect of a changed developer item
+  is inferred). The adapter logs the removals (see
+  [§5](#5-operator-surface)).
 
 Like the Chat Completions `openaiRequest`, the Responses adapter's
 `responsesRequest` carries the resolved flags as steering fields and a
@@ -558,6 +578,7 @@ test catch malformed paths at registry-build time.
 | `openai-responses`  | `gpt-5.5*`         | OpenAI Responses gpt-5.5: `reasoning.effort` `low`..`xhigh`; omit sampling params (probed 2026-12-28) |
 | `openai-responses`  | `gpt-5.6*`         | OpenAI Responses gpt-5.6 family: `reasoning.effort` `low`..`max`; omit sampling params (probed 2026-12-28) |
 | `openai-responses`  | `gpt-5-chat*`      | OpenAI Responses gpt-5-chat carve-out: accepts sampling params; no `reasoning.encrypted_content` include or output replay (inferred, not probed) |
+| `openai-responses`  | `gpt-6.[2-9]*`     | OpenAI Responses gpt-6.2 and later 6.x: system prompt as a leading `developer` input message in place of `instructions` (probed on `gpt-6.2-sol` and `gpt-6.3-astra`, 2026-12-28) |
 | `openai-responses`  | `gpt-6*`           | OpenAI Responses gpt-6 family: the `gpt-5*` reasoning rules plus omit sampling params and `reasoning.effort` `low`..`max` (probed 2026-12-28) |
 | `anthropic`         | `*`                | Anthropic: `tool_choice.disable_parallel_tool_use` (#222) |
 | `anthropic`         | `*`                | Anthropic: tool examples on the native `input_examples` field (probed 2026-09-30) |

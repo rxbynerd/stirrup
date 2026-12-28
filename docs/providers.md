@@ -610,7 +610,9 @@ end-to-end against LM Studio. The operationally relevant behaviours:
 Targets the Responses API (`POST /v1/responses`) — a distinct wire
 format from Chat Completions:
 
-- Top-level `instructions` field (not a system message in the array).
+- Top-level `instructions` field (not a system message in the array),
+  except on GPT-6.2 and later; see **System prompt on GPT-6.2 and later**
+  below.
 - Typed `input[]` items: `message`, `function_call`, `function_call_output`,
   replayed `reasoning` items, and `tool_search_call` /
   `tool_search_output` items under [hosted tool search](#hosted-tool-search).
@@ -720,7 +722,7 @@ documented only.
 
 **Prompt caching.** The Responses API caches automatically, with no
 breakpoint in the request: the cached prefix covers the tools,
-`instructions` and the input history, and GPT-5.6 and later need a
+the system prompt and the input history, and GPT-5.6 and later need a
 prefix of at least 1,024 tokens. The adapter adds a
 `prompt_cache_key` (the `PromptCacheKey`
 [quirk](provider-quirks.md#21-providerquirks)): the first 32 hex
@@ -768,7 +770,8 @@ profile, since other hosts are unprobed.
 `developer` message at the start of `input`, not as top-level
 `instructions`. These models append `instructions` after `input`, so a
 prompt sent there is never read from the cache (probed 2026-12-28 on
-`gpt-6.2-sol` and `gpt-6.3-astra`).
+`gpt-6.2-sol` and `gpt-6.3-astra`). The `SystemAsDeveloperMessage`
+[quirk](provider-quirks.md#21-providerquirks) selects the placement.
 
 **Reasoning after a history edit.** On GPT-6.2 and later the API drops
 replayed reasoning items once earlier history has been edited, as after

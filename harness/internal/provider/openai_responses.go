@@ -178,7 +178,8 @@ type responsesRequest struct {
 //
 // Projection rules:
 //   - "model" — always.
-//   - "instructions" — omitted when empty (system prompt absent).
+//   - "instructions" — omitted when empty (no system prompt, or one sent
+//     as a developer message in "input").
 //   - "input" — always (even an empty array).
 //   - "tools" — omitted when empty.
 //   - the token-budget field uses the key selected by TokenField
@@ -680,7 +681,7 @@ type responsesFunctionCallOutputInputWire struct {
 }
 
 // responsesContentBlock is one part inside a message item.
-// OpenAI uses "input_text" for user/system messages and "output_text" for
+// OpenAI uses "input_text" for user/developer messages and "output_text" for
 // assistant messages — the asymmetry is part of their wire format.
 //
 // Text deliberately lacks omitempty: the Responses API requires the "text"
@@ -1235,9 +1236,8 @@ func (c *responsesReplayCapture) disable(ctx context.Context, reason string, att
 // --- Message translation ---
 
 // translateMessagesResponses converts stirrup's []types.Message format into
-// the Responses API's typed input[] array. The system prompt is NOT placed
-// in input[] — it goes into the top-level "instructions" field, which is
-// returned separately.
+// the Responses API's typed input[] array. The system prompt is not part of
+// it; buildResponsesRequest places that.
 //
 // Tool calls and tool results become standalone function_call /
 // function_call_output items (rather than being attached to the assistant
@@ -1345,6 +1345,16 @@ func translateMessagesResponses(messages []types.Message, replayOrigin string, s
 	}
 
 	return out
+}
+
+// responsesDeveloperMessage is the input item that carries the system prompt
+// when it is not sent as top-level instructions.
+func responsesDeveloperMessage(text string) responsesInput {
+	return responsesInput{
+		Type:    "message",
+		Role:    "developer",
+		Content: []responsesContentBlock{{Type: "input_text", Text: text}},
+	}
 }
 
 // responsesToolSearch is a request's hosted tool search as message
@@ -1725,10 +1735,16 @@ func buildResponsesRequest(params types.StreamParams, q quirks.ProviderQuirks, s
 	if q.BehaviourFlags.OpenAIResponses.PromptCacheKey {
 		cacheKey = params.CacheKey
 	}
+	instructions := params.System
+	input := translateMessagesResponses(params.Messages, replayOrigin, search, nulls)
+	if q.BehaviourFlags.OpenAIResponses.SystemAsDeveloperMessage && instructions != "" {
+		input = append([]responsesInput{responsesDeveloperMessage(instructions)}, input...)
+		instructions = ""
+	}
 	return responsesRequest{
 		Model:             params.Model,
-		Instructions:      params.System,
-		Input:             translateMessagesResponses(params.Messages, replayOrigin, search, nulls),
+		Instructions:      instructions,
+		Input:             input,
 		Tools:             tools,
 		strictFallbacks:   fallbacks,
 		strictNulls:       nulls,

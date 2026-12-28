@@ -481,6 +481,16 @@ func BuiltinRules() []Rule {
 			},
 		},
 
+		{
+			ProviderType: "openai-responses",
+			ModelMatch:   "gpt-6.[2-9]*",
+			Description:  "OpenAI Responses gpt-6.2 and later 6.x: system prompt as a developer input message, because instructions follow the input and are never cached (probed on gpt-6.2-sol and gpt-6.3-astra)",
+			LastVerified: Date("2026-12-28"),
+			Apply: func(q *ProviderQuirks) {
+				q.BehaviourFlags.OpenAIResponses.SystemAsDeveloperMessage = true
+			},
+		},
+
 		// Effort allow-lists are per-model: output_config.effort is a 400 on
 		// Haiku 4.5 and Sonnet 4.5, Opus 4.5 stops at high, and the 4.6
 		// generation accepts max but not xhigh.

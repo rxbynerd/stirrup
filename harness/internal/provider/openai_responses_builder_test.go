@@ -494,3 +494,59 @@ func TestBuildResponsesRequest_PromptCacheKey(t *testing.T) {
 		must.NotContains(string(body), key)
 	})
 }
+
+// TestBuildResponsesRequest_SystemPromptPlacement pins which models carry the
+// system prompt as a leading developer message instead of instructions.
+func TestBuildResponsesRequest_SystemPromptPlacement(t *testing.T) {
+	cases := []struct {
+		name, model, system string
+		developer           bool
+	}{
+		{"gpt-6.2 sends a developer message", "gpt-6.2-sol", "Be brief.", true},
+		{"gpt-6.3 sends a developer message", "gpt-6.3-astra", "Be brief.", true},
+		{"gpt-6.2 without a system prompt sends neither", "gpt-6.2-astra", "", false},
+		{"gpt-6.1 keeps instructions", "gpt-6.1-terra", "Be brief.", false},
+		{"gpt-6 keeps instructions", "gpt-6-luna", "Be brief.", false},
+		{"gpt-5.6 keeps instructions", "gpt-5.6-sol", "Be brief.", false},
+		{"vendor-prefixed gpt-6.2 keeps instructions", "openai/gpt-6.2-sol", "Be brief.", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			must := require.New(t)
+			params := effortParams(tc.model, "", false)
+			params.System = tc.system
+			req, err := buildResponsesRequest(params, openAIResponsesQuirks(tc.model), nil, "")
+			must.NoError(err)
+			body, err := json.Marshal(req)
+			must.NoError(err)
+
+			var wire struct {
+				Instructions *string           `json:"instructions"`
+				Input        []json.RawMessage `json:"input"`
+			}
+			must.NoError(json.Unmarshal(body, &wire))
+			const user = `{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}`
+			if tc.developer {
+				must.Nil(wire.Instructions)
+				must.Len(wire.Input, 2)
+				must.JSONEq(`{"type":"message","role":"developer","content":[{"type":"input_text","text":"Be brief."}]}`, string(wire.Input[0]))
+				must.JSONEq(user, string(wire.Input[1]))
+			} else {
+				must.Len(wire.Input, 1)
+				must.JSONEq(user, string(wire.Input[0]))
+				if tc.system == "" {
+					must.Nil(wire.Instructions)
+				} else {
+					must.NotNil(wire.Instructions)
+					must.Equal(tc.system, *wire.Instructions)
+				}
+			}
+
+			var back responsesRequest
+			must.NoError(json.Unmarshal(body, &back))
+			again, err := json.Marshal(back)
+			must.NoError(err)
+			must.JSONEq(string(body), string(again))
+		})
+	}
+}
