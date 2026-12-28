@@ -732,6 +732,11 @@ func TestBuildResponsesRequest_ToolSearchDropsUnreconstructableSearches(t *testi
 			params: func(p types.StreamParams) types.StreamParams { p.ToolSearch = false; return p }},
 		{name: "loaded tool missing from the request", blocks: blocks, q: responsesToolSearchQuirks(true),
 			params: func(p types.StreamParams) types.StreamParams { p.Tools = p.Tools[:1]; return p }},
+		{name: "only an undefined tool loaded", q: responsesToolSearchQuirks(true), blocks: func() []types.ContentBlock {
+			b := blocks()
+			b[1].ToolReferences = []string{"mcp_jira_removed"}
+			return b
+		}},
 		{name: "failed search with code and message", q: responsesToolSearchQuirks(true), blocks: func() []types.ContentBlock {
 			b := blocks()
 			b[1] = types.ContentBlock{Type: "tool_search_result", ToolUseID: "tsc_1", IsError: true, Name: "unavailable", Content: "search failed"}
