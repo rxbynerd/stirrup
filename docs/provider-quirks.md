@@ -568,7 +568,7 @@ test catch malformed paths at registry-build time.
 | `anthropic`         | `claude-sonnet-5*` | Anthropic Claude Sonnet 5 / 5.5: same as `claude-opus-4-7*` |
 | `anthropic`         | `claude-opus-5*`   | Anthropic Claude Opus 5 / 5.5: same as `claude-opus-4-7*` |
 | `anthropic`         | `claude-fable-5*`  | Anthropic Claude Fable 5 / 5.1: same as `claude-opus-4-7*` |
-| `anthropic`         | `claude-mythos-5*` | Anthropic Claude Mythos 5: omit sampling params (same API surface as Fable 5); effort unprobed |
+| `anthropic`         | `claude-mythos-5*` | Anthropic Claude Mythos 5.x: same as `claude-opus-4-7*` (documented, not probed) |
 | `anthropic`         | `claude-sonnet-5-[5-9]*`, `claude-opus-5-[5-9]*` | `tool_choice` auto only (`any`/`tool` are a 400; probed on 5.5 and 5.6, inferred for later 5.x) |
 | `anthropic`         | `claude-fable-5-[1-9]`, `claude-fable-5-[1-9][^0-9]*`, `claude-mythos-5-[1-9]`, `claude-mythos-5-[1-9][^0-9]*` | `tool_choice` auto only (probed on Fable 5.1 and 5.2, documented for Mythos 5.1 and 5.2, inferred for later 5.x) |
 | `anthropic`         | `claude-opus-4-[5-8]*` | Anthropic Claude Opus 4.5–4.8: native BM25 tool search with `defer_loading` (probed on `claude-opus-4-5`, first turn only) |
@@ -908,7 +908,8 @@ Probed or documented acceptance (rows dated where probed):
 
 | Models | Levels |
 |---|---|
-| Claude Opus 4.7 / 4.8 / 5 / 5.5, Sonnet 5 / 5.5, Fable 5 / 5.1 | `low` `medium` `high` `xhigh` `max` (probed) |
+| Claude Opus 4.7 / 4.8 / 5 / 5.5 / 5.6, Sonnet 5 / 5.5 / 5.6, Fable 5 / 5.1 / 5.2 | `low` `medium` `high` `xhigh` `max` (probed) |
+| Claude Mythos 5 / 5.1 / 5.2 | `low` `medium` `high` `xhigh` `max` (documented) |
 | Claude Opus 4.6, Sonnet 4.6 | `low` `medium` `high` `max` (probed) |
 | Claude Opus 4.5 | `low` `medium` `high` (probed) |
 | GPT-6 Astra / Sol / 6.1 Sol / Luna | `low` `medium` `high` `xhigh` `max` (documented) |

@@ -534,9 +534,9 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-mythos-5*",
-			Description:  "Anthropic Claude Mythos 5: omit sampling params (same API surface as Fable 5; 400 on non-default temperature/top_p/top_k)",
-			LastVerified: Date("2026-07-01"),
-			Apply:        applyAnthropicNoSamplingParamsClass,
+			Description:  "Anthropic Claude Mythos 5.x: omit sampling params (400 on non-default temperature/top_p/top_k); output_config.effort low..max (documented, not probed)",
+			LastVerified: Date("2026-12-28"),
+			Apply:        applyAnthropicAdaptiveClass,
 		},
 
 		// Forced tool choice ("any" / "tool") is a 400 from Sonnet and Opus 5.5
