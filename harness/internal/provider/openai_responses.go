@@ -1381,9 +1381,10 @@ func newResponsesToolSearch(tools []responsesTool) *responsesToolSearch {
 }
 
 // loaded returns the entries a rebuilt tool_search_output carries for
-// names: each definition flagged defer_loading, with namespace members
-// grouped under their namespace where the namespace first appears. It
-// returns false when a name has no definition in the request.
+// names: each deferred definition, with namespace members grouped under
+// their namespace where the namespace first appears. A name the request
+// sends as an eager function has no entry. It returns false when a name
+// has no definition in the request.
 func (s *responsesToolSearch) loaded(names []string) ([]responsesTool, bool) {
 	out := make([]responsesTool, 0, len(names))
 	groupIndex := make(map[string]int)
@@ -1392,8 +1393,9 @@ func (s *responsesToolSearch) loaded(names []string) ([]responsesTool, bool) {
 		if !ok {
 			return nil, false
 		}
-		truthy := true
-		def.DeferLoading = &truthy
+		if def.DeferLoading == nil || !*def.DeferLoading {
+			continue
+		}
 		group, member := s.namespaces[name]
 		if !member {
 			out = append(out, def)

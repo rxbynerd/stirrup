@@ -413,6 +413,14 @@ func (l *LazyLoader) InternalID(name string) string {
 	return name
 }
 
+// NativeSentID returns the internal ID of the registered tool a
+// native-search request sends as name. The harness search tool is not on
+// such a request, so its name, like an unregistered one, reports false.
+func (l *LazyLoader) NativeSentID(name string) (string, bool) {
+	id, ok := l.internalFor[name]
+	return id, ok && id != types.ToolSearchToolName
+}
+
 // Visible returns the tool definitions a turn sends. With nothing
 // deferred it is the plain list, without the search tool. With native
 // set, every tool except the harness search tool is sent and deferred

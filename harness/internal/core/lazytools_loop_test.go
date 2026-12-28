@@ -277,43 +277,54 @@ func TestLoop_LazyTools_RoutedProviderDecidesTheSearchPerTurn(t *testing.T) {
 	}
 }
 
-func TestLoop_LazyTools_NativeSearchUnderAToolsetProfile(t *testing.T) {
+// useProfiledNativeSearch puts loop under the coding-classic profile with a
+// native search, an eager grep_files presented as grep and a deferred
+// run_command presented as bash.
+func useProfiledNativeSearch(t *testing.T, loop *AgenticLoop) {
+	t.Helper()
 	must := require.New(t)
-	loop := buildTestLoop(nil)
 	registry := loop.Tools.(*tool.Registry)
-	registry.Register(&tool.Tool{
-		Name:              "run_command",
-		Description:       "Run a shell command",
-		InputSchema:       json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"}}}`),
-		WorkspaceMutating: true,
-		Handler:           func(context.Context, json.RawMessage) (string, error) { return "", nil },
-	})
+	for _, name := range []string{"grep_files", "run_command"} {
+		registry.Register(&tool.Tool{
+			Name:              name,
+			Description:       "Run a shell command",
+			InputSchema:       json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"}}}`),
+			WorkspaceMutating: true,
+			Handler:           func(context.Context, json.RawMessage) (string, error) { return "", nil },
+		})
+	}
 	registry.Register(builtins.ToolSearchTool(types.LazyToolLoadingConfig{}))
 	profile, ok := tool.ProfileFor("coding-classic")
 	must.True(ok)
 	presenter, err := tool.NewPresenter(registry, profile)
 	must.NoError(err)
 	loop.Tools = presenter
-	loop.LazyTools = tool.NewLazyLoader(presenter, types.LazyToolLoadingConfig{Enabled: true, Eager: []string{"test_tool"}}, tool.LazyLoaderOptions{})
+	loop.LazyTools = tool.NewLazyLoader(presenter, types.LazyToolLoadingConfig{Enabled: true, Eager: []string{"test_tool", "grep_files"}}, tool.LazyLoaderOptions{})
 	loop.ToolSearch = nativeToolSearch("bm25")
+}
+
+func TestLoop_LazyTools_NativeSearchUnderAToolsetProfile(t *testing.T) {
+	must := require.New(t)
+	loop := buildTestLoop(nil)
+	useProfiledNativeSearch(t, loop)
 	prov := &scriptedParamsProvider{calls: [][]types.StreamEvent{
-		turnEvents("tool_use", nativeSearchEvents("srvtoolu_1", "shell", "bash"), []types.StreamEvent{toolCall("c1", "test_tool", `{}`)}),
+		turnEvents("tool_use", nativeSearchEvents("srvtoolu_1", "shell", "bash", "grep"), []types.StreamEvent{toolCall("c1", "test_tool", `{}`)}),
 	}}
 	loop.Provider = prov
 	rec := &recordingTraceEmitter{}
 	loop.Trace = rec
 
-	_, err = loop.Run(context.Background(), buildTestConfig())
+	_, err := loop.Run(context.Background(), buildTestConfig())
 	must.NoError(err)
 	must.True(loop.LazyTools.Loaded("run_command"))
-	must.Equal([]string{"run_command"}, rec.turnRecords[0].ModelOutput[1].ToolReferences, "the record keeps the internal ID")
+	must.Equal([]string{"run_command", "grep_files"}, rec.turnRecords[0].ModelOutput[1].ToolReferences, "the record keeps the internal IDs")
 	must.Equal([]string{"run_command"}, rec.turnRecords[0].ToolsLoaded)
 
 	sent := prov.sent()
 	must.Len(sent, 2)
 	replayed := sent[1].Messages[1].Content[1]
 	must.Equal("tool_search_result", replayed.Type)
-	must.Equal([]string{"bash"}, replayed.ToolReferences, "the next request names the tool as the profile presents it")
+	must.Equal([]string{"bash", "grep"}, replayed.ToolReferences, "the next request names the tools as the profile presents them")
 	must.Contains(toolNames(sent[1].Tools), "bash")
 }
 

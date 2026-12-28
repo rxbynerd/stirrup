@@ -534,13 +534,14 @@ func TestResponsesReconstruct_ToolSearchOutputUsesNamespace(t *testing.T) {
 
 func TestResponsesReconstruct_ToolSearchOutputGroupsMembersOnce(t *testing.T) {
 	must := require.New(t)
+	deferred := true
 	search := newResponsesToolSearch([]responsesTool{
 		{Type: "function", Name: "read_file"},
 		{Type: responsesNamespaceType, Name: "mcp_jira", Description: "Jira", Tools: []responsesTool{
-			{Type: "function", Name: "mcp_jira_create_issue"},
-			{Type: "function", Name: "mcp_jira_get_issue"},
+			{Type: "function", Name: "mcp_jira_create_issue", DeferLoading: &deferred},
+			{Type: "function", Name: "mcp_jira_get_issue", DeferLoading: &deferred},
 		}},
-		{Type: "function", Name: "list_directory"},
+		{Type: "function", Name: "list_directory", DeferLoading: &deferred},
 	})
 	loaded, ok := search.loaded([]string{"mcp_jira_get_issue", "list_directory", "mcp_jira_create_issue"})
 	must.True(ok)
@@ -555,6 +556,46 @@ func TestResponsesReconstruct_ToolSearchOutputGroupsMembersOnce(t *testing.T) {
 	for _, def := range []responsesTool{loaded[0].Tools[0], loaded[0].Tools[1], loaded[1]} {
 		must.NotNil(def.DeferLoading)
 		must.True(*def.DeferLoading, "%s is flagged defer_loading", def.Name)
+	}
+}
+
+// TestBuildResponsesRequest_ToolSearchRebuildSkipsEagerTools pins that a
+// reference to an eager tool neither appears in the rebuilt output nor
+// drops the search.
+func TestBuildResponsesRequest_ToolSearchRebuildSkipsEagerTools(t *testing.T) {
+	cases := []struct {
+		name string
+		refs []string
+		want []string
+	}{
+		{name: "eager tool beside a loaded one", refs: []string{"read_file", "mcp_jira_create_issue"}, want: []string{"mcp_jira_create_issue"}},
+		{name: "eager tool only", refs: []string{"read_file"}, want: nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			must := require.New(t)
+			params := responsesToolSearchParams()
+			blocks := responsesToolSearchTurnBlocks()
+			blocks[1].ToolReferences = tc.refs
+			params.Messages = responsesToolSearchHistory(blocks)
+			req, err := buildResponsesRequest(params, responsesToolSearchQuirks(true), nil, "")
+			must.NoError(err)
+
+			var outputs []responsesInput
+			for _, item := range req.Input {
+				if item.Type == "tool_search_output" {
+					outputs = append(outputs, item)
+				}
+			}
+			must.Len(outputs, 1, "the search is rebuilt")
+			var names []string
+			for _, def := range outputs[0].LoadedTools {
+				names = append(names, def.Name)
+				must.NotNil(def.DeferLoading, "%s is flagged defer_loading", def.Name)
+				must.True(*def.DeferLoading, "%s is flagged defer_loading", def.Name)
+			}
+			must.Equal(tc.want, names)
+		})
 	}
 }
 

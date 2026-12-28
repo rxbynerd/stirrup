@@ -15,9 +15,13 @@ import (
 // tool_search_result block.
 const maxSearchReferences = 256
 
-// maxLoggedSearchReferences bounds the dropped references named in one
-// debug log line.
-const maxLoggedSearchReferences = 16
+// maxLoggedSearchReferences and maxLoggedSearchReferenceBytes bound the
+// dropped references named in one debug log line, and the length of each:
+// they are provider text of any size.
+const (
+	maxLoggedSearchReferences     = 16
+	maxLoggedSearchReferenceBytes = 256
+)
 
 // lazySearch is the tool search a turn offers the model under lazy tool
 // loading: the provider's native search, or the harness tool_search.
@@ -121,7 +125,7 @@ func endsOnUnansweredSearch(messages []types.Message, searchTool string) bool {
 	})
 }
 
-// nativeSearchReferences returns the tools referenced by the successful
+// nativeSearchReferences returns the names referenced by the successful
 // tool_search_result blocks in messages that answer, in the same message,
 // a tool_search call named searchTool. Its result must contain every
 // (call, result) pair the Responses adapter rebuilds into a
@@ -157,18 +161,15 @@ func (l *AgenticLoop) presentToolReferences(messages []types.Message) []types.Me
 }
 
 // loadSearchedTools rewrites the references of every tool_search_result
-// block in a response, in place, to the internal IDs of the registered
-// deferred tools they name, and loads them. paused holds the blocks of
+// block in a response, in place, to the form searchReferences stores, and
+// loads the deferred tools among them. paused holds the blocks of
 // the paused turn a continuation extends, whose calls the continuation's
-// results may answer. native is whether the turn offered the provider's
-// native search; without it a result is unsolicited, keeps no references
+// results may answer. offered is the search the turn offered; unless it is
+// the provider's native one, a result is unsolicited, keeps no references
 // and loads nothing. Each search that loaded a tool not already loaded is
 // reported as a tools_loaded event; the tools it loaded are returned in
 // order.
-func (l *AgenticLoop) loadSearchedTools(ctx context.Context, blocks, paused []types.ContentBlock, native bool) []string {
-	if l.LazyTools == nil {
-		return nil
-	}
+func (l *AgenticLoop) loadSearchedTools(ctx context.Context, blocks, paused []types.ContentBlock, offered lazySearch) []string {
 	searches := map[string]types.ContentBlock{}
 	for _, b := range paused {
 		if b.Type == "tool_search" {
@@ -182,7 +183,7 @@ func (l *AgenticLoop) loadSearchedTools(ctx context.Context, blocks, paused []ty
 		case "tool_search":
 			searches[b.ID] = *b
 		case "tool_search_result":
-			b.ToolReferences = l.searchReferences(ctx, b.ToolReferences, native)
+			b.ToolReferences = l.searchReferences(ctx, b.ToolReferences, offered)
 			if b.IsError || len(b.ToolReferences) == 0 {
 				continue
 			}
@@ -198,31 +199,47 @@ func (l *AgenticLoop) loadSearchedTools(ctx context.Context, blocks, paused []ty
 	return loaded
 }
 
-// searchReferences returns the internal IDs of the registered deferred
-// tools among refs, at most maxSearchReferences of them, or nil when
-// native is false. Every other reference is dropped and logged at debug.
-func (l *AgenticLoop) searchReferences(ctx context.Context, refs []string, native bool) []string {
+// searchReferences returns refs as the history stores them: in order, each
+// tool the request sent, deferred or eager, under its internal ID, and the
+// native search tool verbatim. Signed thinking after the result is bound to
+// its exact content, so these are all kept, up to maxSearchReferences. Any
+// other name is unvetted provider text that fails every later request
+// carrying it, so it is dropped, as every reference is when the turn did
+// not offer the native search. Drops are logged at debug.
+func (l *AgenticLoop) searchReferences(ctx context.Context, refs []string, offered lazySearch) []string {
 	if len(refs) == 0 {
 		return nil
 	}
 	var kept, dropped []string
 	droppedCount := 0
 	for _, name := range refs {
-		id := l.LazyTools.InternalID(name)
-		if native && l.LazyTools.Deferred(id) && len(kept) < maxSearchReferences {
+		if id, ok := l.sentReference(name, offered); ok && len(kept) < maxSearchReferences {
 			kept = append(kept, id)
 			continue
 		}
 		droppedCount++
 		if len(dropped) < maxLoggedSearchReferences {
-			dropped = append(dropped, name)
+			logged, _ := truncateBytes(name, maxLoggedSearchReferenceBytes)
+			dropped = append(dropped, logged)
 		}
 	}
 	if droppedCount > 0 {
 		l.Logger.DebugContext(ctx, "tool search result references dropped",
-			"nativeSearch", native, "dropped", droppedCount, "tools", dropped)
+			"nativeSearch", offered.native, "dropped", droppedCount, "tools", dropped)
 	}
 	return kept
+}
+
+// sentReference returns the stored form of a reference to name, and
+// whether the request that offered the search sent a tool of that name.
+func (l *AgenticLoop) sentReference(name string, offered lazySearch) (string, bool) {
+	switch {
+	case !offered.native:
+		return "", false
+	case name == offered.tool:
+		return name, true
+	}
+	return l.LazyTools.NativeSentID(name)
 }
 
 // lazyLoadedCount returns how many tools the run has loaded; zero without

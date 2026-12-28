@@ -72,8 +72,10 @@ type ContentBlock struct {
 	IsError          bool            `json:"is_error,omitempty"`
 	ThoughtSignature string          `json:"thought_signature,omitempty"`
 
-	// ToolReferences lists the internal IDs of the tools a
-	// tool_search_result loaded. The loop presents them under the toolset
+	// ToolReferences lists the tools a tool_search_result names, in the
+	// provider's order: the request's deferred tools, which the search
+	// loaded, and its eager tools by internal ID, and the provider's search
+	// tool by its own name. The loop presents IDs under the toolset
 	// profile's names (LazyLoader.PresentReferences) before each request.
 	ToolReferences []string `json:"tool_references,omitempty"`
 

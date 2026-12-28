@@ -1109,7 +1109,7 @@ func (l *AgenticLoop) runInnerLoop(
 		if continuesPause && len(messages) > 0 {
 			pausedBlocks = messages[len(messages)-1].Content
 		}
-		attempt.toolsLoaded = l.loadSearchedTools(chatCtx, sr.Blocks, pausedBlocks, params.ToolSearch)
+		attempt.toolsLoaded = l.loadSearchedTools(chatCtx, sr.Blocks, pausedBlocks, search)
 		summary := l.recordAttemptUsage(chatCtx, config, tokenTracker, ledger, turn, selection, selectedProvider, attempt, dispatched, outputLimitRecovery, windDown)
 		// A turn that dispatches tool calls is recorded after them, so its
 		// summary includes the tools a harness tool_search loaded.

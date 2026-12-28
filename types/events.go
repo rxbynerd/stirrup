@@ -87,9 +87,11 @@ type StreamEvent struct {
 	// serialises.
 	InvalidInput *InvalidToolInput `json:"-"`
 
-	// ToolReferences lists the wire names of the tools a
-	// "tool_search_result" event loaded; the NormalizingAdapter maps them
-	// back to registry names as it does tool_call names.
+	// ToolReferences lists the wire names a "tool_search_result" event
+	// references, as the provider returned them: deferred and eager tools and
+	// the search tool itself. The NormalizingAdapter maps them back to
+	// registry names as it does tool_call names; the loop drops any that
+	// name no tool on the request.
 	ToolReferences []string `json:"toolReferences,omitempty"`
 
 	// IsError marks a failed "tool_search_result", including one with
