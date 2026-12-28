@@ -2001,3 +2001,71 @@ func TestOpenAIResponsesAdapter_BearerClosureError(t *testing.T) {
 	})
 	must.ErrorContains(err, "STS returned 401", "error should preserve closure cause")
 }
+
+// TestOpenAIResponsesAdapter_LogsInputRemovals pins the one Info record per
+// response that counts removed input items by reason, without item ids or any
+// reason outside the closed set.
+func TestOpenAIResponsesAdapter_LogsInputRemovals(t *testing.T) {
+	const removals = `[{"type":"reasoning","id":"rs_secret_1","action":"removed","reason":"prefix_mismatch"},` +
+		`{"type":"reasoning","id":"rs_secret_2","action":"removed","reason":"prefix_mismatch"},` +
+		`{"type":"reasoning","id":"rs_secret_3","action":"removed","reason":"model_mismatch"},` +
+		`{"type":"reasoning","id":"rs_secret_4","action":"removed","reason":"server-chosen-text"},` +
+		`{"type":"reasoning","id":"rs_secret_5","action":"removed","reason":7},` +
+		`{"type":"reasoning","id":"rs_secret_6","action":"kept","reason":"turn_boundary"}]`
+	cases := []struct {
+		name, event, transformations string
+		want                         map[string]any // nil means no record
+	}{
+		{
+			name: "completed", event: "response.completed", transformations: removals,
+			want: map[string]any{"prefix_mismatch": float64(2), "model_mismatch": float64(1), "other": float64(2)},
+		},
+		{
+			name: "incomplete", event: "response.incomplete",
+			transformations: `[{"action":"removed","reason":"end_user_mismatch"},{"action":"removed","reason":"organization_mismatch"},{"action":"removed","reason":"turn_boundary"}]`,
+			want:            map[string]any{"end_user_mismatch": float64(1), "organization_mismatch": float64(1), "turn_boundary": float64(1)},
+		},
+		{name: "empty list", event: "response.completed", transformations: `[]`},
+		{name: "not a list", event: "response.completed", transformations: `{"action":"removed"}`},
+		{
+			name: "over the size bound", event: "response.completed",
+			transformations: `[{"action":"removed","reason":"prefix_mismatch","id":"` + strings.Repeat("a", maxResponsesTransformationsBytes) + `"}]`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			must := require.New(t)
+			body := makeResponsesEvent(tc.event, `{"response":{"status":"completed","input_transformations":`+tc.transformations+`}}`)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = fmt.Fprint(w, body)
+			}))
+			defer srv.Close()
+
+			var buf bytes.Buffer
+			adapter := NewOpenAIResponsesAdapter(staticBearer("test-key"), srv.URL, OpenAIAuthConfig{})
+			adapter.Logger = slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+			ch, err := adapter.Stream(context.Background(), types.StreamParams{Model: "gpt-6.3-astra", MaxTokens: 1024})
+			must.NoError(err)
+			events := collectEvents(t, ch)
+			must.Equal("message_complete", events[len(events)-1].Type)
+
+			must.NotContains(buf.String(), "rs_secret")
+			must.NotContains(buf.String(), "server-chosen-text")
+			if tc.want == nil {
+				must.NotContains(buf.String(), "removed input items")
+				return
+			}
+			must.Equal(1, strings.Count(buf.String(), "removed input items"))
+			var record struct {
+				Removed map[string]any `json:"removed"`
+			}
+			for _, line := range strings.Split(buf.String(), "\n") {
+				if strings.Contains(line, "removed input items") {
+					must.NoError(json.Unmarshal([]byte(line), &record))
+				}
+			}
+			must.Equal(tc.want, record.Removed)
+		})
+	}
+}

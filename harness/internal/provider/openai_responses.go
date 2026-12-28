@@ -898,6 +898,9 @@ type responsesResponse struct {
 	} `json:"incomplete_details,omitempty"`
 	Output []responsesOutputItem `json:"output,omitempty"`
 	Usage  *responsesUsage       `json:"usage,omitempty"`
+	// InputTransformations lists the changes the API made to the request's
+	// input. It is only logged, so it stays raw and cannot fail the turn.
+	InputTransformations json.RawMessage `json:"input_transformations,omitempty"`
 
 	// RawOutput holds each output item as received, for replay capture.
 	RawOutput []json.RawMessage `json:"-"`
@@ -1292,6 +1295,72 @@ func (c *responsesReplayCapture) disable(ctx context.Context, reason string, att
 		args = append(args, a)
 	}
 	c.logger.Log(ctx, level, "openai-responses output replay disabled for turn; it will be reconstructed", args...)
+}
+
+// --- Input transformations ---
+
+// maxResponsesTransformationsBytes bounds the input_transformations array
+// decoded for logging.
+const maxResponsesTransformationsBytes = 1 << 20
+
+// responsesRemovalReasonOther counts a removal reason outside
+// responsesRemovalReasons.
+const responsesRemovalReasonOther = "other"
+
+// responsesRemovalReasons is the closed set of removal reasons logged by name.
+var responsesRemovalReasons = []string{
+	"prefix_mismatch",
+	"model_mismatch",
+	"end_user_mismatch",
+	"organization_mismatch",
+	"turn_boundary",
+}
+
+// logResponsesInputRemovals logs one record counting, by reason, the input
+// items the API removed from the request. Item ids are never decoded, and
+// reasons are logged only from the closed set, so no server-chosen string
+// reaches the log.
+func logResponsesInputRemovals(ctx context.Context, logger *slog.Logger, model string, raw json.RawMessage) {
+	if len(raw) == 0 {
+		return
+	}
+	var entries []struct {
+		Action json.RawMessage `json:"action"`
+		Reason json.RawMessage `json:"reason"`
+	}
+	if len(raw) > maxResponsesTransformationsBytes || json.Unmarshal(raw, &entries) != nil {
+		logger.DebugContext(ctx, "openai-responses input_transformations not counted",
+			slog.String("provider.type", "openai-responses"),
+			slog.String("provider.model", model),
+			slog.Int("input_transformations_len", len(raw)),
+		)
+		return
+	}
+	counts := make(map[string]int)
+	for _, e := range entries {
+		if jsonStringField(e.Action) != "removed" {
+			continue
+		}
+		reason := jsonStringField(e.Reason)
+		if !slices.Contains(responsesRemovalReasons, reason) {
+			reason = responsesRemovalReasonOther
+		}
+		counts[reason]++
+	}
+	if len(counts) == 0 {
+		return
+	}
+	var removed []any
+	for _, reason := range slices.Concat(responsesRemovalReasons, []string{responsesRemovalReasonOther}) {
+		if n := counts[reason]; n > 0 {
+			removed = append(removed, slog.Int(reason, n))
+		}
+	}
+	logger.InfoContext(ctx, "openai-responses removed input items",
+		slog.String("provider.type", "openai-responses"),
+		slog.String("provider.model", model),
+		slog.Group("removed", removed...),
+	)
 }
 
 // --- Message translation ---
@@ -2538,6 +2607,7 @@ func (o *OpenAIResponsesAdapter) dispatchEvent(ctx context.Context, name, data s
 		if payload.Response.Usage != nil {
 			payload.Response.Usage.applyTo(&ev)
 		}
+		logResponsesInputRemovals(ctx, replay.logger, replay.model, payload.Response.InputTransformations)
 		emit(ev)
 		// Terminal event: signal caller to stop reading regardless of
 		// whether the consumer accepted the message_complete event.
@@ -2575,6 +2645,7 @@ func (o *OpenAIResponsesAdapter) dispatchEvent(ctx context.Context, name, data s
 		if payload.Response.Usage != nil {
 			payload.Response.Usage.applyTo(&ev)
 		}
+		logResponsesInputRemovals(ctx, replay.logger, replay.model, payload.Response.InputTransformations)
 		emit(ev)
 		return false
 
