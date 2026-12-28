@@ -754,9 +754,10 @@ carry `input_tokens_details.cached_tokens` and `.cache_write_tokens`
 `gpt-5.6*` and `gpt-6*` models refuse function tools at their default
 effort with a 400 (probed 2026-12-28), and the harness never sends
 `reasoning_effort: "none"`. Agentic runs on these ids therefore need
-`provider.type: "openai-responses"`. For a first-party `gpt-6*` id the
-Chat Completions adapter rejects such a run before sending, with an
-error naming this provider type.
+`provider.type: "openai-responses"`; the Chat Completions adapter
+rejects such a run before sending, with an error naming this provider
+type. For `gpt-5.6*` it does so only under the `openai` endpoint
+profile, since other hosts are unprobed.
 
 **System prompt on GPT-6.2 and later.** The system prompt goes out as a
 `developer` message at the start of `input`, not as top-level

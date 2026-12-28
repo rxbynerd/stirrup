@@ -119,8 +119,8 @@ func TestOpenAIRequest_ReasoningEffortRoundTrip(t *testing.T) {
 }
 
 // TestOpenAIAdapter_RejectsBeforeSend pins the Chat Completions pre-send
-// guards: tools on a first-party gpt-6 id, and an effort level outside the
-// model's allow-list. Neither may reach the API.
+// guards: tools on a first-party gpt-5.6 or gpt-6 id, and an effort level
+// outside the model's allow-list. Neither may reach the API.
 func TestOpenAIAdapter_RejectsBeforeSend(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -128,6 +128,7 @@ func TestOpenAIAdapter_RejectsBeforeSend(t *testing.T) {
 		wantErr string
 	}{
 		{"gpt-6 tools", effortParams("gpt-6-astra", "", true), `use provider type "openai-responses"`},
+		{"gpt-5.6 tools", effortParams("gpt-5.6-sol", "", true), `use provider type "openai-responses"`},
 		{"gpt-6 minimal", effortParams("gpt-6-sol", "minimal", false), `reasoningEffort "minimal" is not supported`},
 	}
 	for _, tc := range cases {
@@ -135,6 +136,7 @@ func TestOpenAIAdapter_RejectsBeforeSend(t *testing.T) {
 			must := require.New(t)
 			srv, hits := countingServer(t)
 			adapter := NewOpenAICompatibleAdapter(staticBearer("k"), srv.URL, OpenAIAuthConfig{}, RetryPolicy{})
+			adapter.EndpointProfile = types.EndpointProfileOpenAI
 			_, err := adapter.Stream(context.Background(), tc.params)
 			must.ErrorContains(err, tc.wantErr)
 			must.Zero(hits.Load())

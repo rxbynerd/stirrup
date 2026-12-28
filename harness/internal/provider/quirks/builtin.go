@@ -45,7 +45,17 @@ func BuiltinRules() []Rule {
 				q.BehaviourFlags.OpenAI.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
 			},
 		},
-		// The */... globs repeat the three rules above for one level of
+		{
+			ProviderType: "openai-compatible",
+			ModelMatch:   "gpt-5.6*",
+			Endpoint:     "openai",
+			Description:  "OpenAI gpt-5.6 family: Chat Completions rejects every request with tools, so tools require openai-responses (probed on gpt-5.6-sol and gpt-5.6-luna)",
+			LastVerified: Date("2026-12-28"),
+			Apply: func(q *ProviderQuirks) {
+				q.BehaviourFlags.OpenAI.ToolsRequireResponses = true
+			},
+		},
+		// The */... globs repeat the o-series and gpt-5 rules for one level of
 		// vendor prefix, the form gateways such as OpenRouter serve.
 		// path.Match's `*` does not cross `/`, so the bare globs cannot
 		// match a prefixed id and a gateway-served reasoning model would

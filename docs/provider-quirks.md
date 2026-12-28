@@ -229,7 +229,7 @@ type OpenAIBehaviourFlags struct {
     ExtraBodyFields       map[string]any   // gateway-specific top-level keys (Z.ai's tool_stream)
     StrictMode            bool             // strict: true tools with a normalised schema
     ReasoningEffortLevels []string         // reasoning_effort allow-list; empty sends nothing (§3.2)
-    ToolsRequireResponses bool             // a request with tools fails before send (GPT-6 on Chat Completions)
+    ToolsRequireResponses bool             // a request with tools fails before send (GPT-5.6 and GPT-6 on Chat Completions)
 }
 
 type GeminiBehaviourFlags struct {
@@ -536,6 +536,7 @@ test catch malformed paths at registry-build time.
 | `openai-compatible` | `*/o[1-9]*`        | OpenAI reasoning-class via gateway prefix (OpenRouter-style ids): same as `o[1-9]*` |
 | `openai-compatible` | `*/gpt-5*`         | OpenAI gpt-5 family via gateway prefix (OpenRouter-style ids): same as `gpt-5*` |
 | `openai-compatible` | `*/gpt-5-chat*`    | OpenAI gpt-5-chat carve-out via gateway prefix: same as `gpt-5-chat*` |
+| `openai-compatible` | `gpt-5.6*`         | OpenAI gpt-5.6 family: a request with tools fails before send (tool calling needs `openai-responses`; probed on `gpt-5.6-sol` and `gpt-5.6-luna`). Endpoint profile `openai` only |
 | `openai-compatible` | `gpt-6*`           | OpenAI gpt-6 family: omit sampling params, strict tools, `reasoning_effort` `low`..`max`; a request with tools fails before send (tool calling needs `openai-responses`) |
 | `openai-compatible` | `*/gpt-6*`         | OpenAI gpt-6 family via gateway prefix: omit sampling params, `reasoning_effort` `low`..`max`; tools are allowed (OpenRouter accepted tools with an effort, probed 2026-10-29) |
 | `openai-compatible` | `deepseek-v4*`     | DeepSeek v4: replay `reasoning_content`, omit sampling params, legacy `max_tokens`, `reasoning_effort` (threaded) |
@@ -644,6 +645,11 @@ as `claude-fable-5-1@20260901` and `claude-fable-5-1:beta`. Mythos is covered fr
 Claude Opus 5, Sonnet 5, Fable 5 and every Haiku still accept forced tool
 choice. A Claude id on Bedrock resolves the same rules behind its
 `anthropic.` and cross-region prefixes.
+
+GPT-5.6 on Chat Completions rejects every request with tools, including one
+with no `reasoning_effort`. The `gpt-5.6*` rule sets `ToolsRequireResponses`
+on the `openai` endpoint profile only, because no other host has been
+probed; elsewhere the request is sent as built.
 
 GPT-6 tool calling is Responses-only for Astra and 6.1 Sol, and available
 on Chat Completions for Sol and Luna only at `reasoning_effort: "none"`,

@@ -234,6 +234,32 @@ func TestAnthropic_ForcedToolChoiceByModelVersion(t *testing.T) {
 	}
 }
 
+// TestGPT56_ChatCompletionsToolsNeedResponses pins the gpt-5.6 tools
+// rejection to OpenAI's own endpoint.
+func TestGPT56_ChatCompletionsToolsNeedResponses(t *testing.T) {
+	cases := []struct {
+		name     string
+		model    string
+		endpoint string
+		want     bool
+	}{
+		{"sol on openai", "gpt-5.6-sol", "openai", true},
+		{"luna on openai", "gpt-5.6-luna", "openai", true},
+		{"sol on a generic endpoint", "gpt-5.6-sol", "generic", false},
+		{"sol on azure", "gpt-5.6-sol", "azure-openai", false},
+		{"sol on an unstated endpoint", "gpt-5.6-sol", "", false},
+		{"sol behind a gateway prefix", "openai/gpt-5.6-sol", "openai", false},
+		{"gpt-5.5 keeps tools", "gpt-5.5", "openai", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			must := require.New(t)
+			q := DefaultRegistry().Resolve(Target{ProviderType: "openai-compatible", Endpoint: tc.endpoint, Model: tc.model})
+			must.Equal(tc.want, q.BehaviourFlags.OpenAI.ToolsRequireResponses)
+		})
+	}
+}
+
 // TestDeepSeekFlash_ReplayAndThinkingRules pins the V4.1 Flash id, which the
 // deepseek-v4* glob does not match: without its own rule, reasoning_content
 // is not replayed and every tool loop fails on its second turn.
