@@ -29,7 +29,8 @@ task rather than a one-off. This runbook is the procedure; the
   the eval evidence for it.
 - **Keep probes cheap.** A probe is one short request per (model,
   variant): a one-word prompt, a small `max_tokens`, one tool when the
-  probe is about tools.
+  probe is about tools. The cache and history probes need more than one
+  turn.
 
 ## 1. Sync and inventory
 
@@ -67,26 +68,55 @@ Research each vendor in parallel. For every new model, collect:
 - stop reasons the loop has not seen before;
 - retirement dates of models the repo still names.
 
+Read each vendor's deprecations page in the same pass, since a model can
+be shut down while the models endpoint comparison shows only additions:
+
+- <https://platform.claude.com/docs/en/about-claude/model-deprecations>
+- <https://developers.openai.com/api/docs/deprecations>
+- <https://ai.google.dev/gemini-api/docs/deprecations>
+
 Label each fact probed, documented or inferred, with its source.
 
 ## 3. Probe
 
-Two scripts under `scripts/dev/model-refresh/` send the probes. Each
+The scripts under `scripts/dev/model-refresh/` send the probes. Each
 reads its key from the environment and hands it to `curl` through a
 header file descriptor, so the key never appears in the process list,
-and neither prints it. Run them from the session that holds the key.
+and none prints it. Run them from the session that holds the key.
 
 ```sh
 # Anthropic Messages: non-default temperature, effort xhigh, forced tool_choice.
-ANTHROPIC_API_KEY=... scripts/dev/model-refresh/probe-anthropic.sh claude-sonnet-5-5
+ANTHROPIC_API_KEY=... scripts/dev/model-refresh/probe-anthropic.sh claude-sonnet-5-6
 
-# OpenAI-compatible Chat Completions (OpenAI, OpenRouter, Z.ai, DeepSeek):
-# one streamed tool request per effort level, then one with temperature.
+# Anthropic Messages: replay a thinking block unchanged, then after a
+# change to the system prompt, to an old message or to a tool's deferral.
+ANTHROPIC_API_KEY=... scripts/dev/model-refresh/probe-thinking-binding.sh claude-sonnet-5-6
+
+# OpenAI Responses: effort levels, temperature, forced tool_choice, strict
+# tools with encrypted reasoning, structured output, hosted tool search and
+# prompt caching.
+API_KEY=... BASE_URL=https://api.openai.com/v1 \
+  scripts/dev/model-refresh/probe-responses.sh gpt-6.2-sol
+
+# OpenAI-compatible Chat Completions (OpenRouter, Z.ai, DeepSeek): one
+# streamed tool request per effort level, then one with temperature.
 # Prints the serving host, the delta keys the stream used (where reasoning
 # arrives) and the reported reasoning tokens.
 API_KEY=... BASE_URL=https://openrouter.ai/api/v1 \
-  scripts/dev/model-refresh/probe-chat.sh openai/gpt-6-luna low high max
+  scripts/dev/model-refresh/probe-chat.sh openai/gpt-6.2-sol low high max
 ```
+
+Probe first-party OpenAI models with `probe-responses.sh`.
+`probe-chat.sh` sends `max_tokens`, which those models reject on Chat
+Completions, and they also reject `reasoning_effort: "max"` there
+(probed 2026-12-28).
+
+**Caching.** The `cache-instructions` and `cache-developer` lines of
+`probe-responses.sh` run one tool call over two turns with a system
+prompt of several thousand tokens, placed in top-level `instructions` or
+in a leading `developer` message. Compare `cached_tokens` on turn 2. A
+placement that caches much less than the other bills the system prompt
+uncached on every turn.
 
 Through OpenRouter, hosts differ in what they return: GLM-5.3 streamed
 reasoning from the Z.AI host and none from the Relace host. To pin one,
@@ -111,6 +141,7 @@ account or workload identity: the harness refuses user-mode ADC.
 | Wire behaviour of a model (sampling, token field, effort list, tool choice, replay) | A rule in `quirks/builtin.go`, or in a compat profile under `provider/compat/` for compatibility-only vendors. Gateway ids need their own `*/…` rule, because `*` does not cross `/`. |
 | Behaviour only on one endpoint | An endpoint-scoped rule ([endpoint profiles](providers.md#endpoint-profiles); `quirks.EndpointBedrock` for Claude on Bedrock). |
 | A model that needs leaner or more scaffolded prompting | Tier membership in `prompt/modeltier.go` and the tier blocks in `prompt/systemprompts/*.md`, proposed with eval evidence (section 6). |
+| History edits: whether replayed reasoning after a changed system prompt, message or tool list is a 400, silently dropped or kept (`probe-thinking-binding.sh`; on Responses, read `response.input_transformations`) | The thinking-block binding in `core/thinkingbinding.go`, and the adapter's replay of reasoning items. |
 | A new request shape | A contract fixture under `provider/testdata/quirks/` (see its `README.md`). |
 | A larger output requirement | The loop's response reserve (`defaultReserveForResponse` in `core/loop.go`, 64,000 tokens). |
 

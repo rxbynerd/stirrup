@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # probe-chat.sh — one-request probes of a model on an OpenAI-compatible
-# Chat Completions endpoint (OpenAI, OpenRouter, Z.ai, DeepSeek) for a
-# model refresh (docs/model-refresh.md).
+# Chat Completions endpoint (OpenRouter, Z.ai, DeepSeek) for a model
+# refresh (docs/model-refresh.md).
 #
 # Usage: API_KEY=... BASE_URL=https://openrouter.ai/api/v1 probe-chat.sh <model> [effort ...]
 #
