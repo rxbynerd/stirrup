@@ -42,9 +42,9 @@ quirks](#per-model-wire-shape-quirks) below.
 `RunConfig.reasoningEffort` maps to `output_config.effort` for the
 Claude models whose accepted levels have been probed (Opus 4.5 onward,
 Sonnet 4.6 onward, Fable 5 onward); other Claude models receive no
-effort field. Sonnet 5.5, Opus 5.5 and Fable 5.1 reject forced tool
-choice, so the harness never sends `tool_choice` `any` or `tool` to
-them.
+effort field. Sonnet and Opus from 5.5 on, and Fable and Mythos from 5.1
+on, reject forced tool choice, so the harness never sends `tool_choice`
+`any` or `tool` to them.
 
 **Current models.** The recommended ids are `claude-opus-5-6`,
 `claude-sonnet-5-6`, `claude-haiku-5-5` and `claude-fable-5-2`.
@@ -691,10 +691,11 @@ with a blank line, so parts do not run together, and a malformed delta
 is dropped rather than failing the turn. With no projected effort the
 request has no `reasoning` object, so no summary is requested. The
 reasoning output item, with its `summary` array, is stored and
-replayed verbatim like any other item. This follows OpenAI's
-documented shapes and has not been probed against OpenAI's own API; it
-was probed through OpenRouter's Responses endpoint on 2026-10-29 (see
-[provider quirks risk 12](provider-quirks.md#9-open-risks)). A record
+replayed verbatim like any other item. The event shapes follow OpenAI's
+documentation. OpenAI's own API accepted the request on every model
+probed on 2026-12-28, but no summary text was captured there; a streamed
+summary was probed through OpenRouter's Responses endpoint on 2026-10-29
+(see [provider quirks risk 12](provider-quirks.md#9-open-risks)). A record
 with no `event:` line, as OpenRouter sends every record, is dispatched
 on its payload's `type`. OpenAI's
 [reasoning guide](https://developers.openai.com/api/docs/guides/reasoning)
@@ -778,7 +779,11 @@ replayed reasoning items once earlier history has been edited, as after
 a context-strategy compaction. The request still succeeds, and the
 removal appears only in `response.input_transformations` (probed
 2026-12-28 with an edited message on `gpt-6.2-sol` and
-`gpt-6.3-astra`).
+`gpt-6.3-astra`). Because the system prompt leads the input on these
+models, a follow-up that continues the history under a changed system
+prompt also loses the reasoning it replays, and its prompt cache, once
+(probed 2026-12-28 on the same models). On earlier models the changed
+prompt costs only the cache.
 
 Azure Foundry's `/openai/v1/responses` endpoint is wire-compatible:
 point `provider.baseUrl` at the Azure resource, set

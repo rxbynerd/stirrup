@@ -390,14 +390,11 @@ a Responses request resolved with no rule is byte-identical:
   keep `instructions`. Without a system prompt no item is added. The batch
   path builds the same shape.
 
-  On these models OpenAI also drops replayed reasoning after a history
-  edit (a change before it in `input`, or a tool added) with a 200 and an
-  `input_transformations` entry, where earlier models keep it. With the
-  system prompt inside `input`, a changed system prompt counts as such an
-  edit, which a change to `instructions` does not (probed on
-  `gpt-6.2-sol` and `gpt-6.3-astra`; the effect of a changed developer item
-  is inferred). The adapter logs the removals (see
-  [§5](#5-operator-surface)).
+  Because the system prompt then sits inside `input`, a changed system
+  prompt counts as a history edit ([§3.1](#31-replayfields-rules)): the
+  replayed reasoning is removed and nothing is read from the cache (probed
+  2026-12-28 on `gpt-6.2-sol` and `gpt-6.3-astra`). A change to
+  `instructions` leaves the reasoning in place (probed).
 
 Like the Chat Completions `openaiRequest`, the Responses adapter's
 `responsesRequest` carries the resolved flags as steering fields and a
@@ -867,6 +864,14 @@ bytes per token; the same rule covers DeepSeek and GLM
 assistant message drops its stored items with it, and one that edits
 the message's text or tool calls triggers the reconstruction fallback.
 
+From GPT-6.2 on, OpenAI drops replayed reasoning after a history edit,
+such as a change to an earlier input item or an added tool: the request
+still returns 200 and the final response lists each removal in
+`input_transformations` with the reason `prefix_mismatch`. Earlier models
+keep the reasoning. Reasoning replayed to a different model is removed
+with the reason `model_mismatch` (both probed 2026-12-28). The adapter
+logs the removals ([§5](#5-operator-surface)).
+
 The dotted keys are never threaded by the Chat Completions adapter
 (they are not single-segment paths and no rule names them), and the
 JSONL trace drops them with the rest of `ReplayFields`. The batch path
@@ -981,7 +986,7 @@ the projection, not a provider-specific field:
 |---|---|---|---|
 | `anthropic` | nothing; thinking is configured by `reasoningEffort` | as `auto` | n/a |
 | `openai-compatible` | nothing; `reasoning_content` deltas are streamed as sent | as `auto` | no request control exists |
-| `openai-responses` | `reasoning.summary: "auto"`, only beside a projected `reasoning.effort` | nothing, as `off` | through OpenRouter only (`openai/gpt-5.6-luna`, 2026-10-29); first-party OpenAI not probed |
+| `openai-responses` | `reasoning.summary: "auto"`, only beside a projected `reasoning.effort` | nothing, as `off` | `openai/gpt-5.6-luna` through OpenRouter, summary streamed (2026-10-29); OpenAI's API, `gpt-5.4` onwards, request accepted, no summary text captured (2026-12-28) |
 | `gemini` | `generationConfig.thinkingConfig.includeThoughts: true`, for models whose quirks accept a thinking config or when `reasoningEffort` is set | as `auto` | Gemini 3.6 / 3.7 / 3.8 Flash and 3.1 Pro on Vertex AI and AI Studio, and 2.5 Flash on Vertex AI (2026-10-17) |
 | `bedrock` | nothing; the adapter streams no reasoning text | nothing | n/a |
 
@@ -997,9 +1002,11 @@ only beside a configured `reasoningEffort`, which already sends a
 
 `openai-responses` requests summaries only on an explicit `auto`
 because OpenAI may require organisation verification before it returns
-them on its newest reasoning models. That requirement has not been
-probed against OpenAI's own API, so a default-on summary could make
-requests from an unverified organisation fail. OpenRouter's Responses
+them on its newest reasoning models. OpenAI's API accepted
+`reasoning.summary: "auto"` on every model probed on 2026-12-28, but the
+probe account's verification status was not recorded, so a default-on
+summary could still make requests from an unverified organisation fail.
+OpenRouter's Responses
 endpoint accepts `reasoning.summary: "auto"` and streams the summary as
 `response.reasoning_summary_text.delta` events (see
 [§9](#9-open-risks) risk 12).
@@ -1071,7 +1078,7 @@ or `bedrock-mantle` profiles; a rejection there takes the retry path.
 
 ### 3.5 Probe record
 
-Live probes behind the gateway rules above, and what remains unprobed.
+Live probes behind the rules above, and what remains unprobed.
 A probe through a gateway shows what the gateway accepts, not what the
 vendor's own API does. OpenRouter returned 200 for `temperature` on a
 GPT-6 model its models list marks as not supporting it, and for effort
@@ -1097,17 +1104,68 @@ Completions rows (see the [model refresh runbook](model-refresh.md)).
 | 2026-10-29 | `z-ai/glm-5.3` | OpenRouter Chat Completions, Relace host | `reasoning_effort: high` (streaming) and `medium` | 200 for both; no reasoning returned |
 | 2026-10-29 | `z-ai/glm-5.3-flash` | OpenRouter Chat Completions, Relace host | `tools` + `reasoning_effort: max` | 200, tool call returned; `reasoning` and `reasoning_details` on the message |
 | 2026-10-29 | `z-ai/glm-5.3-flash` | OpenRouter Chat Completions, Relace host | streaming, `tools` + `reasoning_effort: high` | 200, tool call streamed; no reasoning returned |
+| 2026-12-28 | `openai/gpt-6.3-astra`, `openai/gpt-6.2-sol`, `~openai/gpt-{astra,sol,terra,luna}-latest` | OpenRouter Chat Completions | `tools` with `temperature: 0.1`, and with effort `low`, `xhigh`, `max` | 200 with a tool call for all; the aliases served `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra` and `gpt-6-luna` |
+
+First-party probes of 2026-12-28 called `api.anthropic.com`
+(`anthropic-version: 2023-06-01`, no beta header) and `api.openai.com`.
+The Anthropic rows cover `claude-opus-5-6`, `claude-sonnet-5-6` and
+`claude-fable-5-2`, with the same result on all three unless stated.
+
+| Messages API request | Result |
+|---|---|
+| `temperature: 0.1` | 400, "`temperature` is deprecated for this model" |
+| `output_config.effort` `low`, `medium`, `high`, `xhigh`, `max` | 200; `minimal` is a 400 listing `low`..`max` |
+| `tool_choice` `any` or a named tool | 400; `auto` with `disable_parallel_tool_use`, and `none`, are 200 |
+| Trailing assistant message; `thinking` disabled | 400 |
+| `output_config.format` `json_schema` beside `effort: low` | 200, schema-conformant |
+| Native BM25 tool search, first turn and second-turn replay | 200 |
+| Tool `input_examples` | 200 |
+| Non-strict `input_schema` with `nullable`, `examples`, `format`, `pattern`, `default` and vendor keywords | 200 |
+| Strict tool with `nullable` | 400 on Opus 5.6 and Sonnet 5.6, 200 on Fable 5.2 |
+| Signed thinking replayed after an edit to the system prompt, the tools or an earlier message | 400, "bound to a different conversation" (see [§9](#9-open-risks) risk 12) |
+| A replayed search result with one `tool_reference` removed, thinking after it | 400, the same error |
+| A replayed search result naming a tool the request does not carry (`claude-opus-5-6`, `claude-haiku-5-5`) | 400, "Tool reference … not found in available tools"; an eager tool's name or the search tool's own is 200 |
+
+The OpenAI Responses rows cover `gpt-6.3-astra`, `gpt-6.2-astra`,
+`gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-luna`,
+`gpt-5.6-sol`, `gpt-5.6-luna`, `gpt-5.5`, `gpt-5.4`, `gpt-5.4-mini` and
+`gpt-5.4-nano`, except where a row names fewer.
+
+| OpenAI request | Result |
+|---|---|
+| Responses, `temperature: 0.1` | 400 on `gpt-5.5`, `gpt-5.6` and `gpt-6.x`; 200 on the `gpt-5.4` family |
+| Responses, `reasoning.effort` | `low`..`xhigh` 200 on all; `max` 200 on `gpt-5.6` and `gpt-6.x`, 400 on 5.4 and 5.5; `minimal` 400 on all |
+| Responses, strict tools, `parallel_tool_calls: false`, encrypted-reasoning include, `prompt_cache_key` | 200 |
+| Responses, `tool_choice` `required` and named, reasoning on (also `gpt-5.2`, `gpt-4.1`, `gpt-4o`) | 200 with a call, including on a history ending with the model's own no-tool answer |
+| Responses, `tool_choice` `none` | 200, no call |
+| Responses, `text.format` strict `json_schema` | 200 |
+| Responses, hosted `tool_search`, first and second turn (6.3 Astra, 6.2 Astra and Sol, 6.1 Terra, 6 Luna) | 200 |
+| Responses, verbatim replay with encrypted reasoning (6.3 Astra, 6.2 Sol, 6.1 Terra, 6 Luna, 5.6 Sol) | 200 |
+| Responses, replay after edited history or an added tool | 200; 6.2 Sol and 6.3 Astra remove the reasoning (`prefix_mismatch`), earlier models keep it |
+| Responses, replay after the leading `developer` message changed (6.2 Sol, 6.3 Astra) | 200; the reasoning is removed (`prefix_mismatch`) and nothing is read from the cache |
+| Responses, reasoning from another model | 200, removed as `model_mismatch` |
+| Responses, system prompt as `instructions` or as a `developer` item, tool loop | 5.6 Sol, 6 Luna and 6.1 Terra cache it either way; 6.2 Sol and 6.3 Astra cache it only as a `developer` item |
+| Chat Completions, `tools` with no `reasoning_effort` | 400 on `gpt-5.6` and `gpt-6.x`; 200 on 5.4 and 5.5 |
+| Chat Completions, `tools` with effort `low`..`xhigh` | 400 on every model from 5.4 on |
+| Chat Completions, `reasoning_effort: max` without tools | 400 on every model, `gpt-6.x` included |
+| Chat Completions, `temperature: 0.1` | 400 on 5.5, 5.6 and 6.x; 200 on the 5.4 family |
+| Chat Completions, `max_tokens`; strict `response_format` `json_schema` | `max_tokens` 400; `response_format` 200 |
 
 Unprobed, with the reason:
 
-- **GPT-6 and GPT-5.x on OpenAI's own APIs.** No OpenAI credential is
-  available. These remain documented only: whether first-party Chat
-  Completions rejects `tools` or silently drops them, whether a sampling
-  parameter is a 400 or ignored, the token field names, and which effort
-  values each model rejects (`none` and `minimal` on Astra and 6.1 Sol).
-  The `gpt-6*` Chat Completions rule still rejects a request with tools
-  before send, and the Responses rules' sampling-param omission for the
-  gpt-5 and o-series families is documented, not probed.
+- **Claude Mythos 5.2.** The API returned 404 for the probe account, so
+  its rules rest on documentation.
+- **OpenAI ids that returned 404.** `gpt-6.2-cyber` and `gpt-6-cyber` are
+  not available to the account. `gpt-5`, `gpt-5-nano` and `gpt-4.1-nano`
+  are reported as deprecated, and `o3`, `o4-mini` and `gpt-5-chat-latest`
+  were not served, so the o-series and `gpt-5-chat*` rules remain documented
+  or inferred.
+- **Bedrock and Azure OpenAI.** Neither surface was probed with these
+  models. The `gpt-6.[2-9]*` developer-message rule and the Responses
+  `tool_choice` rule are not endpoint-scoped, so both apply on Azure too.
+- **Vendor-prefixed ids on Responses.** A gateway id such as
+  `openai/gpt-6.2-sol` on `openai-responses` matches no `tool_choice`
+  rule.
 - **GLM-5.3 on Z.ai's own API.** No Z.ai credential is available, so
   `tool_stream`, `thinking: {"type": "enabled"}` and the `low`/`high`/`max`
   allow-list on `glm-5.3*` remain documented only, as do the FlashX
@@ -1130,6 +1188,10 @@ Unprobed, with the reason:
   `StreamArgsV3Deltas` needs. Google's docs give two different default
   `thinkingLevel` values (`medium` on the thinking page, `high` on the
   Gemini 3 page); the harness sends a level only when one is configured.
+- **Gemini 4.** The `gemini-4-*` and `gemini-helium` ids that OpenRouter
+  lists match no `gemini-3*` rule, so they resolve only the provider-wide
+  Gemini rules: no `thoughtSignature` replay, tool results on
+  `role:"function"`, and no thinking levels.
 - **Families not researched.** Qwen 3.8 (`preserve_thinking` on by
   default, `reasoning_effort` supported; the Qwen 3.6 finding that no
   wire quirk is needed has not been re-checked), Kimi K3 (Moonshot),
@@ -1641,7 +1703,7 @@ concerns are tracked separately:
     | First-party DeepSeek through OpenRouter (`provider.order: ["DeepSeek"]`) | `deepseek/deepseek-v4.1-flash-1017` | OpenRouter Chat Completions | unprobed: 404, the account's privacy setting removes the DeepSeek host (see risk 9) |
     | `reasoning_content` from first-party Z.ai and Alibaba endpoints | GLM, Qwen | Z.ai, DashScope | unprobed: no credential for either |
     | A thinking-only turn followed by a tool round trip | Claude 5.5 | Messages API | unprobed: the one attempt placed a `tool_use` turn after content that was not present when its block was created, so its 400 ("content before this block that was not present when it was created") reflects the probe's construction, not the thinking-only turn |
-    | `reasoning.summary` on OpenAI's own API, and its organisation-verification requirement | GPT-5.x | OpenAI Responses | unprobed: no OpenAI credential |
+    | `reasoning: {"effort": "low", "summary": "auto"}` on OpenAI's own API | `gpt-5.4` to `gpt-6.3-astra`, every id in the [2026-12-28 record](#35-probe-record) | OpenAI Responses | 200 on every model (2026-12-28); the text of a summary was not captured, and the organisation-verification requirement is documented only |
 
     A signed thinking block is bound to the system prompt, the tool
     list, and all content before it, in earlier messages and in its own.
