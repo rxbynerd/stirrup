@@ -358,8 +358,9 @@ func omissionNote(omitted int) string {
 // text, which can carry raw command output, is scrubbed. A text block with
 // an Origin is harness text merged into another message and is rendered
 // as its own harness line. Operator text reaches the summariser as
-// written. A native tool search result is rendered as the tools it loaded
-// or its error code, never the provider's error message.
+// written. A native tool search result is rendered as the tools it names,
+// scrubbed and stripped like a tool result, or its error code, never the
+// provider's error message.
 func renderSummaryMessage(msg types.Message) string {
 	label := msg.Role
 	if msg.Synthetic {
@@ -394,7 +395,8 @@ func renderSummaryMessage(msg types.Message) string {
 				fmt.Fprintf(&sb, "<tool_search_result id=%q error=%q />", block.ToolUseID, block.Name)
 				continue
 			}
-			loaded := truncateToChars(strings.Join(block.ToolReferences, ", "), summaryBlockMaxChars)
+			references := stripSummaryInjectionPhrases(security.Scrub(strings.Join(block.ToolReferences, ", ")))
+			loaded := truncateToChars(references, summaryBlockMaxChars)
 			fmt.Fprintf(&sb, "<tool_search_result id=%q loaded=%q />", block.ToolUseID, loaded)
 		}
 	}
