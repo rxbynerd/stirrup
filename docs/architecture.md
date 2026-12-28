@@ -674,7 +674,11 @@ limit:
 - **`sliding-window`** — drops the oldest messages beyond a
   configurable token budget.
 - **`summarise`** — summarises old turns into a single condensed
-  message via a separate (cheaper) model call.
+  message via a separate (cheaper) model call. The response is capped
+  at 4096 tokens, or a quarter of the summary model's context window if
+  that is smaller, and thinking counts towards the cap. A summary cut
+  off at the cap is kept and reported as a compaction warning; an empty
+  one counts as a failed call.
 - **`offload-to-file`** — writes full tool results to workspace
   files and replaces the in-context message with a pointer.
 - **`clear-tool-results`** — replaces old tool results with a fixed

@@ -24,8 +24,8 @@ const (
 	// a failed summary call is retried.
 	summaryAgingInterval = 6
 
-	// summaryMaxOutputTokens caps each summary response.
-	summaryMaxOutputTokens = 2048
+	// summaryMaxOutputTokens caps each summary response, thinking included.
+	summaryMaxOutputTokens = 4096
 
 	// fallbackSummaryWindowTokens is the context window assumed for the
 	// summary model when none is configured.
@@ -158,8 +158,9 @@ func (s *SummariseStrategy) Prepare(ctx context.Context, messages []types.Messag
 
 	input, omitted, err := buildSummaryInput(s.summary, messages[from:cut], summaryInputLimit(s.window))
 	var summary string
+	var cutOff bool
 	if err == nil {
-		summary, err = s.generateSummary(ctx, input)
+		summary, cutOff, err = s.generateSummary(ctx, input)
 	}
 	if err != nil {
 		if ctx.Err() != nil {
@@ -176,6 +177,11 @@ func (s *SummariseStrategy) Prepare(ctx context.Context, messages []types.Messag
 	s.failedAt = 0
 
 	var warnings []string
+	if cutOff {
+		warnings = append(warnings, fmt.Sprintf(
+			"summarise: the summary was cut off at the %d-token output cap; the partial summary is kept",
+			summaryOutputTokens(s.window)))
+	}
 	if omitted > 0 {
 		warnings = append(warnings, fmt.Sprintf(
 			"summarise: %d aged messages exceeded the summary input bound of %d tokens and were left out of the summary",
@@ -249,8 +255,9 @@ func summaryInputLimit(window int) int {
 }
 
 // generateSummary calls the provider to produce a concise summary from the
-// given input. It collects all streamed text deltas into a single string.
-func (s *SummariseStrategy) generateSummary(ctx context.Context, input string) (string, error) {
+// given input. It collects all streamed text deltas into a single string,
+// and the second result reports that the response stopped at its output cap.
+func (s *SummariseStrategy) generateSummary(ctx context.Context, input string) (string, bool, error) {
 	ch, err := s.provider.Stream(ctx, types.StreamParams{
 		Model:  s.model,
 		System: summarySystemPrompt,
@@ -267,26 +274,31 @@ func (s *SummariseStrategy) generateSummary(ctx context.Context, input string) (
 		ReasoningSummary: types.ReasoningSummaryOff,
 	})
 	if err != nil {
-		return "", fmt.Errorf("start summary stream: %w", err)
+		return "", false, fmt.Errorf("start summary stream: %w", err)
 	}
 
 	var sb strings.Builder
+	stopReason := ""
 	for ev := range ch {
 		switch ev.Type {
 		case "text_delta":
 			sb.WriteString(ev.Text)
+		case "message_complete":
+			if ev.StopReason != "" {
+				stopReason = ev.StopReason
+			}
 		case "error":
 			if ev.Error != nil {
-				return "", fmt.Errorf("summary stream error: %w", ev.Error)
+				return "", false, fmt.Errorf("summary stream error: %w", ev.Error)
 			}
 		}
 	}
 
 	result := strings.TrimSpace(sb.String())
 	if result == "" {
-		return "", fmt.Errorf("provider returned empty summary")
+		return "", false, fmt.Errorf("provider returned empty summary")
 	}
-	return result, nil
+	return result, stopReason == "max_tokens", nil
 }
 
 // buildSummaryInput formats the previous summary and the aged messages as
