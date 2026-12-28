@@ -14,7 +14,7 @@ name: Smoke Test - OpenAI WIF
 #
 #   OPENAI_WIF_IDENTITY_PROVIDER_ID  — the provider ID (identity_provider_id)
 #   OPENAI_WIF_SERVICE_ACCOUNT_ID    — the service account ID
-#   OPENAI_WIF_MODEL                 — optional; defaults to gpt-5.4-nano
+#   OPENAI_WIF_MODEL                 — optional; defaults to gpt-6-luna
 #
 # These are non-secret identifiers (they identify the provider/mapping but
 # cannot authenticate); the authentication factor is the per-run OIDC JWT
@@ -34,7 +34,7 @@ jobs:
     env:
       OPENAI_IDENTITY_PROVIDER_ID: ${{ vars.OPENAI_WIF_IDENTITY_PROVIDER_ID }}
       OPENAI_SERVICE_ACCOUNT_ID: ${{ vars.OPENAI_WIF_SERVICE_ACCOUNT_ID }}
-      OPENAI_WIF_MODEL: ${{ vars.OPENAI_WIF_MODEL || 'gpt-5.4-nano' }}
+      OPENAI_WIF_MODEL: ${{ vars.OPENAI_WIF_MODEL || 'gpt-6-luna' }}
     steps:
       - name: Preflight — require the WIF identifiers
         shell: bash

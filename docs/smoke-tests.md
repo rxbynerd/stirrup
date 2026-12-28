@@ -176,7 +176,7 @@ as repository variables:
 - `OPENAI_WIF_IDENTITY_PROVIDER_ID` — the identity provider ID.
 - `OPENAI_WIF_SERVICE_ACCOUNT_ID` — the service account ID the mapping
   targets.
-- `OPENAI_WIF_MODEL` — optional; defaults to `gpt-5.4-nano`.
+- `OPENAI_WIF_MODEL` — optional; defaults to `gpt-6-luna`.
 
 A preflight step fails the run with a clear message if either ID is
 unset, so a dispatch against an unconfigured repo reports the missing
