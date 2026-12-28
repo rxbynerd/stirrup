@@ -92,9 +92,12 @@ count would suggest.
 Anthropic's [preserved-thinking
 documentation](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking)
 binds a thinking block to the model that produced it and to the exact
-history that preceded it. The API enforces the history check by
-default only for accounts created on or after 2026-08-31 00:00 UTC;
-older accounts opt in per request. Probes on 2026-10-29 reproduced it
+history that preceded it. On `claude-opus-5-6`, `claude-sonnet-5-6` and
+`claude-fable-5-2` the API enforces the history check on every account
+(documented; reproduced on one account on 2026-12-28). On earlier models
+it does so by default only for accounts created on or after 2026-08-31
+00:00 UTC, and older accounts opt in per request. Probes on 2026-10-29
+reproduced it
 on `claude-haiku-5-5` and `claude-sonnet-5-5`, and showed that the
 binding also covers the system prompt and the tool list: a block
 replayed under a changed system prompt, an added or removed tool, or
@@ -108,7 +111,14 @@ visible transcript alone. When a request's system prompt or tool list
 differs from the request before it, as on a follow-up that continues
 the history or after a harness `tool_search` load, the loop removes
 the thinking blocks from the stored history itself, so thinking
-produced afterwards is still replayed.
+produced afterwards is still replayed. If the API still rejects a
+request because a block is "bound to a different conversation", the loop
+removes the thinking blocks from the stored history, sends a `warning`,
+and resends the turn. The resent request holds no thinking, so a second
+rejection in the same turn ends the run with outcome `error`, as does a
+rejection of a request that held none. A [batch](batch.md) turn is not
+resent: Anthropic documents that the Batches API drops such blocks by
+default instead of rejecting the request.
 Under sliding-window this starts the first time the budget is
 exceeded, and a trim can also separate a `tool_result` from its
 `tool_use`, which the API rejects
@@ -297,7 +307,9 @@ never deferred, which satisfies the API's rule that not every tool may carry
 list stays byte-stable for the prompt cache. The one exception is a
 loaded tool whose search result is no longer in the request, which is
 sent without the flag (see
-[Lifetime of the loaded set](configuration.md#lifetime-of-the-loaded-set)):
+[Lifetime of the loaded set](configuration.md#lifetime-of-the-loaded-set)).
+Anthropic counts that as a changed tool list, so the loop also drops the
+earlier thinking blocks from that request:
 
 ```json
 "tools": [
@@ -328,14 +340,21 @@ model's `limit`, which the adapter keeps and replays. The result block
 has no deltas. Usage grows during the turn as the API expands the loaded
 definitions, so `message_start` under-reports input tokens, and the
 adapter takes usage from `message_delta`. A result can also reference
-eager tools and the search tool itself; the loop ignores those
-references.
+eager tools and the search tool itself. The loop stores those references
+too, in the order returned, but loads only the deferred tools, because a
+signed thinking block later in the turn is bound to the exact result:
+with one reference missing, the replay is a 400 (probed on 2026-12-28
+against `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-fable-5-2`).
+A name that is not on the request is dropped and logged at debug: the API
+rejects a request that replays one ("Tool reference '...' not found in
+available tools", probed on 2026-12-28 against `claude-opus-5-6` and
+`claude-haiku-5-5`). A result keeps at most 256 references.
 
 The adapter emits a `tool_search` stream event when the call block
 closes and a `tool_search_result` event carrying the referenced tool
 names when the result block closes. The loop records both in the
-assistant message, in stream order, and marks the referenced tools
-loaded. An empty `tool_references` array means the search matched
+assistant message, in stream order, and marks the referenced deferred
+tools loaded. An empty `tool_references` array means the search matched
 nothing. A failed search carries `tool_search_tool_result_error` with
 an `error_code` (`invalid_tool_input`, `unavailable`,
 `too_many_requests`, or `execution_time_exceeded`) and an
@@ -861,7 +880,8 @@ as a `tool_search_call` and `tool_search_output` with
 `"status": "completed"`: the call's `arguments` is the persisted search
 input, and the output's `tools` lists the request's own definitions of
 the loaded tools, each with `defer_loading: true`, with namespace
-members inside their namespace entry. A rebuilt `function_call` in a
+members inside their namespace entry. An eager function the result named
+is left out. A rebuilt `function_call` in a
 request with the hosted search carries `namespace`: the namespace's
 name for a namespace member, or the function's own name for a flat
 deferred function. The API rejects a rebuilt call to a function that a

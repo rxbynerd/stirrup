@@ -612,8 +612,11 @@ A native search arrives as `tool_search` and `tool_search_result`
 stream events. The loop persists them as content blocks for replay
 (a failed search keeps the provider's error code in `Name` and its
 message in `Content`) and, once the attempt is accepted, loads the
-referenced tools, keeping only registered deferred tools and only on a
-turn that offered the native search. A harness search loads through
+registered deferred tools the result references, only on a
+turn that offered the native search. The stored result keeps the
+references to eager tools and to the search tool too, because signed
+thinking after it is bound to its exact content; a name that is not on
+the request is dropped. A harness search loads through
 the `tool_search` handler, which finds the loader on the dispatch call
 context. Preflight rejects a call to a deferred tool that is not
 loaded as `tool_not_loaded`, before the `pre_tool` guard and the
@@ -682,7 +685,7 @@ A native tool search's `tool_search` and `tool_search_result` blocks
 are never rewritten: `clear-tool-results` and `offload-to-file` touch
 only tool results. The estimate counts the tool names a search result
 references, and `summarise` records each search and the tools it
-loaded (or its error code) in the summary input. A strategy that drops
+named (or its error code) in the summary input. A strategy that drops
 a search exchange leaves its tools loaded, and the next native-search
 request sends them in full; see
 [`configuration.md`](configuration.md#lifetime-of-the-loaded-set).
@@ -692,13 +695,16 @@ per-block overhead (3 tokens), tool-related metadata, system prompt
 tokens, tool definition tokens, and the reasoning text of thinking
 blocks (not their signatures). Once a strategy rewrites history on any
 turn, the loop strips thinking blocks from that request and every later
-one in the run: Anthropic's preserved-thinking documentation binds a
-block to the exact history that preceded it, and the API enforces that
-check by default only for accounts created on or after 2026-08-31
-00:00 UTC. The binding also covers the system prompt and the tool list,
-so a request whose system prompt or tools differ from the request
+one in the run: Anthropic binds a block to the exact history that
+preceded it, and enforces that on every account for the Claude 5.6 and
+Fable 5.2 models. The binding also covers the system prompt and the tool
+list, including each tool's `defer_loading`, so a request whose system
+prompt or tools, as sent, differ from the request
 before it strips the thinking blocks from the stored history
-(`core/thinkingbinding.go`). See
+(`core/thinkingbinding.go`). A request the API still rejects for this
+reason is resent once without any thinking: the adapter marks the error
+with `types.MarkThinkingBindingMismatch`, as it marks a context
+overflow. See
 [thinking-block replay](providers.md#thinking-block-replay).
 
 ## Verifiers

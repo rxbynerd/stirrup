@@ -1872,8 +1872,12 @@ tool is dispatched exactly like an eager one.
 
 A native search result is trusted only on a turn that offered the
 native search. On any other turn its references are dropped and load
-nothing, and on a native turn only names that resolve to registered
-deferred tools are kept, at most 256 per result.
+nothing. On a native turn the recorded result keeps each reference to a
+tool on the request, deferred or eager, and to the search tool itself,
+at most 256 per result, because the provider can reject a replayed
+result that differs; only the deferred tools are loaded. Any other name
+is dropped and logged at debug, because the provider rejects a later
+request that carries it.
 
 ### Lifetime of the loaded set
 
@@ -1933,7 +1937,7 @@ sends.
 |---|---|
 | `tools_loaded` event (gRPC and stdio) | One event per search that loaded a tool not already loaded: `source` (`native` or `harness`), the search tool's `name`, its `input`, the `turn`, and the internal IDs in `tools`. See [`integration-guide.md`](integration-guide.md#watching-a-run-live). |
 | `toolsLoaded` on a JSONL turn record, a sub-agent's included | The internal IDs the turn's searches loaded. |
-| `tool_references` in a turn record's `modelOutput` | The internal IDs a native search returned. |
+| `tool_references` in a turn record's `modelOutput` | The tools a native search returned, eager ones included, by internal ID; the provider's search tool, when returned, by its own name. |
 | The `tool_search` tool call's output | The tools a harness search loaded, by the names the model sees. |
 
 The per-turn summary (`TurnTrace.ToolsLoaded`) carries the same list
@@ -1951,7 +1955,8 @@ the turn went to. A harness-search turn
 lists the eager tools, the tools loaded so far, and `tool_search`, and no
 tool carries the flag. A native search appears in the turn's
 `modelOutput` as a `tool_search` block (the search input) and a
-`tool_search_result` block whose `tool_references` lists internal IDs.
+`tool_search_result` block whose `tool_references` lists the tools it
+returned, by internal ID (the search tool itself by its own name).
 A failed search sets `is_error`, with the provider's error code in
 `name` and its message in `content`. The same blocks in a later turn's
 `modelInput.messages` carry the names the model sees (a toolset

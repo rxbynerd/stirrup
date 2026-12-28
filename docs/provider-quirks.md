@@ -1589,19 +1589,36 @@ concerns are tracked separately:
     | `reasoning.summary` on OpenAI's own API, and its organisation-verification requirement | GPT-5.x | OpenAI Responses | unprobed: no OpenAI credential |
 
     A signed thinking block is bound to the system prompt, the tool
-    list and every message before it. The loop
-    (`core/thinkingbinding.go`) therefore records each request's system
-    prompt and tool definitions and strips the history's thinking blocks
-    before a request where either differs from the request the
-    history was last sent with. This happens on a follow-up that
+    list, and all content before it, in earlier messages and in its own.
+    The loop (`core/thinkingbinding.go`) therefore records each request's
+    system prompt and tool definitions, as sent, and strips the history's
+    thinking blocks before a request where either differs from the
+    request the history was last sent with. This happens on a follow-up that
     continues the history (the system prompt is rebuilt per run and
     lists the workspace's files and git status), and within a run whose
     tool list changes, as harness-strategy lazy loading does after a
-    search. The
-    comparison uses the tool definitions before native tool search
-    un-defers loaded tools on the wire; whether that un-deferral breaks
-    the binding is unprobed. No registry rule or adapter fixture is
-    involved: only the Anthropic streaming and batch adapters produce
+    search, or as native tool search does when it un-defers a loaded
+    tool that no search result in the request references. Probed on
+    2026-12-28 against `claude-opus-5-6`, `claude-sonnet-5-6` and
+    `claude-fable-5-2`: removing `defer_loading` from a tool is a 400
+    ("The `tools` list differs from the one this block was created
+    with."), whether or not a search referenced it. On the same models,
+    adding a deferred tool nothing references and reordering the tools
+    are accepted, and dropping one `tool_reference` from a search result
+    rejects the thinking after it, so the loop stores every reference to a
+    tool on the request and to the search tool. When a turn stops on
+    anything but `tool_use`, its tool calls do not enter the history, and
+    neither does the thinking after the first of them; that the API would
+    reject that thinking is inferred from the dropped-reference probe,
+    since no captured response had the shape.
+
+    A rejection the loop did not prevent is recovered once per turn: the
+    adapter recognises a 400 `invalid_request_error` whose message
+    contains "bound to a different conversation", and the loop strips the
+    history's thinking and resends the turn. The API sends no error code
+    for this, and Anthropic documents that the end of the message can
+    change. No registry rule or adapter fixture is
+    involved in the strip: only the Anthropic streaming and batch adapters produce
     thinking blocks, the adapter sends what the loop gives it, and the
     rejection depends on what earlier requests carried, which a
     single-request wire fixture cannot express. The core tests pin the
