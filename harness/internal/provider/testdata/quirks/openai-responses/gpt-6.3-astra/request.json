@@ -1,0 +1,29 @@
+# synthetic: built via buildResponsesRequest for a tool-enabled GPT-6.3 turn: the system prompt as a leading developer message with no instructions, native tool_choice, and no temperature despite a configured value. Live probes on 2026-12-28 accepted each of these fields on gpt-6.3-astra.
+{
+  "model": "gpt-6.3-astra",
+  "input": [
+    {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": "You are helpful."}]},
+    {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "weather in Paris?"}]}
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "name": "get_weather",
+      "description": "Get the current weather for a city.",
+      "parameters": {
+        "type": "object",
+        "properties": {"city": {"type": "string"}},
+        "required": ["city"],
+        "additionalProperties": false
+      },
+      "strict": true
+    }
+  ],
+  "tool_choice": "required",
+  "max_output_tokens": 4096,
+  "stream": true,
+  "store": false,
+  "include": ["reasoning.encrypted_content"],
+  "reasoning": {"effort": "high"},
+  "prompt_cache_key": "contract-cache-key"
+}

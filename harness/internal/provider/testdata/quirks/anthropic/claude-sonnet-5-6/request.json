@@ -1,0 +1,26 @@
+# synthetic: built via buildAnthropicRequest for a tool-enabled Claude Sonnet 5.6 turn: temperature omitted and no tool_choice, despite both being requested, and reasoningEffort on output_config.effort.
+{
+  "model": "claude-sonnet-5-6",
+  "system": [
+    {"type": "text", "text": "You are helpful.", "cache_control": {"type": "ephemeral"}}
+  ],
+  "messages": [
+    {"role": "user", "content": [{"type": "text", "text": "weather in Paris?"}]}
+  ],
+  "tools": [
+    {
+      "name": "get_weather",
+      "description": "Get the current weather for a city.",
+      "input_schema": {
+        "type": "object",
+        "properties": {"city": {"type": "string"}},
+        "required": ["city"],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "max_tokens": 4096,
+  "stream": true,
+  "output_config": {"effort": "max"},
+  "cache_control": {"type": "ephemeral"}
+}
