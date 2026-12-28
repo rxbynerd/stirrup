@@ -246,6 +246,21 @@ func BuiltinRules() []Rule {
 			},
 		},
 		{
+			ProviderType: "openai-responses",
+			ModelMatch:   "*",
+			Description:  "OpenAI Responses: native tool_choice (auto/required/none/function); a history ending on an assistant message is accepted (probed: required and named on gpt-4.1 through gpt-6.3-astra, none on gpt-5.4 through gpt-6.3-astra)",
+			LastVerified: Date("2026-12-28"),
+			Apply: func(q *ProviderQuirks) {
+				q.ToolChoice = ToolChoiceCapability{
+					Supported: true,
+					Auto:      true,
+					Required:  true,
+					None:      true,
+					NamedTool: true,
+				}
+			},
+		},
+		{
 			ProviderType: "openai-compatible",
 			ModelMatch:   "*/*",
 			Description:  "OpenAI-compatible vendor-prefixed ids: native tool_choice (auto/required/none/function)",

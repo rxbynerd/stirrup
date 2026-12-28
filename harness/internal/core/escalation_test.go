@@ -223,6 +223,23 @@ var (
 	promptCaps = fakeCapabilityResolver{cap: quirks.ToolChoiceCapability{Supported: true, Required: false}}
 )
 
+// TestEscalationPolicy_ResponsesUsesNativeToolChoice pins that an
+// openai-responses model escalates with native required tool choice and no
+// added user turn.
+func TestEscalationPolicy_ResponsesUsesNativeToolChoice(t *testing.T) {
+	must := require.New(t)
+	policy := newDefaultEscalationPolicy(1, quirks.DefaultRegistry(), keyAsProviderType)
+	got := policy.Decide(EscalationInput{
+		Mode:           "execution",
+		Provider:       "openai-responses",
+		Model:          "gpt-6.3-astra",
+		StopReason:     "end_turn",
+		ToolsAvailable: true,
+	})
+	must.Equal(EscalationNative, got.Kind)
+	must.Empty(got.PromptMessage)
+}
+
 // TestEscalationPolicy_DecideByInput checks the escalation decision for each
 // combination of mode, stop reason, tool availability, and prior history.
 func TestEscalationPolicy_DecideByInput(t *testing.T) {

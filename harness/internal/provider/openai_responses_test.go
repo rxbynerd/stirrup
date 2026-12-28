@@ -84,10 +84,10 @@ func responsesWarnStubServer(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// TestOpenAIResponsesAdapter_ToolChoiceNonAuto_WarnsDowngrade: the Responses
-// request body carries no tool_choice field, so a non-auto ToolChoice is
-// silently downgraded to auto. The warn must fire without leaking message
-// content or any secret-derived value.
+// TestOpenAIResponsesAdapter_ToolChoiceNonAuto_WarnsDowngrade: a model with
+// no advertised tool-choice support has a non-auto ToolChoice downgraded to
+// auto. The warn must fire without leaking message content or any
+// secret-derived value.
 func TestOpenAIResponsesAdapter_ToolChoiceNonAuto_WarnsDowngrade(t *testing.T) {
 	must := require.New(t)
 	check := assert.New(t)
@@ -98,6 +98,7 @@ func TestOpenAIResponsesAdapter_ToolChoiceNonAuto_WarnsDowngrade(t *testing.T) {
 
 	adapter := NewOpenAIResponsesAdapter(staticBearer("test-key"), srv.URL, OpenAIAuthConfig{})
 	adapter.Logger = logger
+	adapter.Registry = quirks.NewRegistry(nil)
 
 	ch, err := adapter.Stream(context.Background(), types.StreamParams{
 		Model:      "gpt-4.1",
@@ -594,73 +595,115 @@ func TestOpenAIResponsesAdapter_RequestBody(t *testing.T) {
 	check.Equal("Read a file", received.Tools[0].Description)
 	check.NotContains(string(rawBody), `"function":{"name"`, "Responses API uses a flat tool shape")
 
-	// A non-auto ToolChoice must still omit "tool_choice" from the raw
-	// body: the adapter downgrades to auto and never serialises the field.
-	t.Run("ToolChoiceRequired", func(t *testing.T) {
-		must := require.New(t)
-		var rawBody []byte
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			rawBody, _ = io.ReadAll(r.Body)
-			w.Header().Set("Content-Type", "text/event-stream")
-			w.WriteHeader(http.StatusOK)
-			_, _ = fmt.Fprint(w, makeResponsesEvent("response.completed", `{"response":{"status":"completed"}}`))
-		}))
-		defer srv.Close()
-
-		adapter := NewOpenAIResponsesAdapter(staticBearer("test-key"), srv.URL, OpenAIAuthConfig{})
-
-		ch, err := adapter.Stream(context.Background(), types.StreamParams{
-			Model:      "gpt-4.1",
-			MaxTokens:  4096,
-			ToolChoice: types.ToolChoiceRequired,
-			Tools:      tools,
-			Messages: []types.Message{
-				{Role: "user", Content: []types.ContentBlock{{Type: "text", Text: "Hello"}}},
-			},
-		})
-		must.NoError(err)
-		for range ch {
-		}
-
-		must.NotContains(string(rawBody), `"tool_choice"`, "the Responses adapter downgrades to auto: %s", rawBody)
-	})
 }
 
-// TestOpenAIResponsesAdapter_RequestBody_NonAutoToolChoiceOmitsField: even
-// when a non-auto ToolChoice is requested, the Responses request body must
-// never carry a "tool_choice" field, because the adapter does not support
-// it and silently downgrades to auto.
-func TestOpenAIResponsesAdapter_RequestBody_NonAutoToolChoiceOmitsField(t *testing.T) {
-	must := require.New(t)
-	var rawBody []byte
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rawBody, _ = io.ReadAll(r.Body)
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(w, makeResponsesEvent("response.completed", `{"response":{"status":"completed"}}`))
-	}))
-	defer srv.Close()
-
-	adapter := NewOpenAIResponsesAdapter(staticBearer("test-key"), srv.URL, OpenAIAuthConfig{})
-
-	ch, err := adapter.Stream(context.Background(), types.StreamParams{
-		Model:      "gpt-4.1",
-		MaxTokens:  1024,
-		ToolChoice: types.ToolChoiceRequired,
-		Tools: []types.ToolDefinition{
-			{
-				Name:        "read_file",
-				Description: "Read a file",
-				InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`),
-			},
-		},
-	})
-	must.NoError(err)
-	for range ch {
+// TestOpenAIResponsesAdapter_RequestBody_ToolChoice pins the tool_choice
+// wire value per mode, and that auto and an unusable named choice send none.
+func TestOpenAIResponsesAdapter_RequestBody_ToolChoice(t *testing.T) {
+	cases := []struct {
+		name     string
+		choice   types.ToolChoiceMode
+		toolName string
+		want     string // "" means the body carries no tool_choice
+	}{
+		{"auto", types.ToolChoiceAuto, "", ""},
+		{"required", types.ToolChoiceRequired, "", `"required"`},
+		{"none", types.ToolChoiceNone, "", `"none"`},
+		{"named", types.ToolChoiceTool, "read_file", `{"type":"function","name":"read_file"}`},
+		{"named without a name", types.ToolChoiceTool, "", ""},
+		{"named with an invalid name", types.ToolChoiceTool, "read file", ""},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			must := require.New(t)
+			var rawBody []byte
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				rawBody, _ = io.ReadAll(r.Body)
+				w.Header().Set("Content-Type", "text/event-stream")
+				w.WriteHeader(http.StatusOK)
+				_, _ = fmt.Fprint(w, makeResponsesEvent("response.completed", `{"response":{"status":"completed"}}`))
+			}))
+			defer srv.Close()
 
-	must.NotContains(string(rawBody), `"tool_choice"`, "the Responses adapter downgrades to auto: %s", rawBody)
+			adapter := NewOpenAIResponsesAdapter(staticBearer("test-key"), srv.URL, OpenAIAuthConfig{})
+			ch, err := adapter.Stream(context.Background(), types.StreamParams{
+				Model:          "gpt-6.3-astra",
+				MaxTokens:      1024,
+				ToolChoice:     tc.choice,
+				ToolChoiceName: tc.toolName,
+				Tools: []types.ToolDefinition{{
+					Name:        "read_file",
+					Description: "Read a file",
+					InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`),
+				}},
+			})
+			must.NoError(err)
+			for range ch {
+			}
+
+			var wire map[string]json.RawMessage
+			must.NoError(json.Unmarshal(rawBody, &wire))
+			if tc.want == "" {
+				must.NotContains(wire, "tool_choice")
+			} else {
+				must.JSONEq(tc.want, string(wire["tool_choice"]))
+			}
+
+			var back responsesRequest
+			must.NoError(json.Unmarshal(rawBody, &back))
+			again, err := json.Marshal(back)
+			must.NoError(err)
+			must.JSONEq(string(rawBody), string(again))
+		})
+	}
+}
+
+// TestResponsesToolChoiceFromParams_GatesOnCapability pins that a mode the
+// model does not advertise, or a name outside the grammar, sends nothing,
+// and that only the invalid name is warned about, without its value.
+func TestResponsesToolChoiceFromParams_GatesOnCapability(t *testing.T) {
+	without := func(clear func(*quirks.ToolChoiceCapability)) quirks.ToolChoiceCapability {
+		c := quirks.ToolChoiceCapability{Supported: true, Auto: true, Required: true, None: true, NamedTool: true}
+		clear(&c)
+		return c
+	}
+	every := without(func(*quirks.ToolChoiceCapability) {})
+	cases := []struct {
+		name       string
+		choice     types.ToolChoiceMode
+		toolName   string
+		capability quirks.ToolChoiceCapability
+		want       any
+		wantWarn   bool
+	}{
+		{"required advertised", types.ToolChoiceRequired, "", every, "required", false},
+		{"none advertised", types.ToolChoiceNone, "", every, "none", false},
+		{"named advertised", types.ToolChoiceTool, "read_file", every, responsesNamedToolChoice{Type: "function", Name: "read_file"}, false},
+		{"tool choice unsupported", types.ToolChoiceRequired, "", without(func(c *quirks.ToolChoiceCapability) { c.Supported = false }), nil, false},
+		{"required unadvertised", types.ToolChoiceRequired, "", without(func(c *quirks.ToolChoiceCapability) { c.Required = false }), nil, false},
+		{"none unadvertised", types.ToolChoiceNone, "", without(func(c *quirks.ToolChoiceCapability) { c.None = false }), nil, false},
+		{"named unadvertised", types.ToolChoiceTool, "read_file", without(func(c *quirks.ToolChoiceCapability) { c.NamedTool = false }), nil, false},
+		{"named with an invalid name", types.ToolChoiceTool, "bad name!", every, nil, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			must := require.New(t)
+			previous := slog.Default()
+			t.Cleanup(func() { slog.SetDefault(previous) })
+			var logs bytes.Buffer
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+
+			got := responsesToolChoiceFromParams(types.StreamParams{Model: "gpt-6.3-astra", ToolChoice: tc.choice, ToolChoiceName: tc.toolName}, tc.capability)
+			must.Equal(tc.want, got)
+			if !tc.wantWarn {
+				must.Empty(logs.String())
+				return
+			}
+			must.Contains(logs.String(), "tool choice name failed validation")
+			must.Contains(logs.String(), "provider.type=openai-responses")
+			must.NotContains(logs.String(), "bad name!")
+		})
+	}
 }
 
 func TestOpenAIResponsesAdapter_RequestBody_EmptyToolResult(t *testing.T) {

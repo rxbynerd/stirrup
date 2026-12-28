@@ -121,7 +121,11 @@ type responsesRequest struct {
 	Instructions string           `json:"-"`
 	Input        []responsesInput `json:"-"`
 	Tools        []responsesTool  `json:"-"`
-	MaxTokens    int              `json:"-"`
+	// ToolChoice is the wire value for tool_choice: "required", "none" or a
+	// responsesNamedToolChoice. Nil omits the key, which the API reads as
+	// auto.
+	ToolChoice any `json:"-"`
+	MaxTokens  int `json:"-"`
 	// Temperature is *float64: nil omits the key entirely (the Responses API
 	// rejects "temperature" outright on reasoning models). A non-nil pointer
 	// transmits the value verbatim, including an explicit 0.0.
@@ -171,8 +175,8 @@ type responsesRequest struct {
 
 // MarshalJSON projects the canonical responsesRequest into the Responses
 // wire body the resolved quirks selected. Keys are emitted in a fixed
-// order — model, instructions, input, tools, <token key>, temperature,
-// stream, store, include, parallel_tool_calls, reasoning, text,
+// order — model, instructions, input, tools, tool_choice, <token key>,
+// temperature, stream, store, include, parallel_tool_calls, reasoning, text,
 // prompt_cache_key — and the token-budget key and store value come from
 // the resolved behaviour flags rather than static struct tags.
 //
@@ -182,6 +186,7 @@ type responsesRequest struct {
 //     as a developer message in "input").
 //   - "input" — always (even an empty array).
 //   - "tools" — omitted when empty.
+//   - "tool_choice" — omitted when nil.
 //   - the token-budget field uses the key selected by TokenField
 //     ("max_output_tokens"); omitted when zero, matching the prior
 //     omitempty tag.
@@ -245,6 +250,13 @@ func (r responsesRequest) MarshalJSON() ([]byte, error) {
 	if len(r.Tools) > 0 {
 		first = writeKey(first, "tools")
 		if err := writeRaw(r.Tools); err != nil {
+			return nil, err
+		}
+	}
+
+	if r.ToolChoice != nil {
+		first = writeKey(first, "tool_choice")
+		if err := writeRaw(r.ToolChoice); err != nil {
 			return nil, err
 		}
 	}
@@ -351,6 +363,18 @@ func (r *responsesRequest) UnmarshalJSON(data []byte) error {
 			return fmt.Errorf("responsesRequest.tools: %w", err)
 		}
 	}
+	if v, ok := raw["tool_choice"]; ok {
+		var mode string
+		if err := json.Unmarshal(v, &mode); err == nil {
+			r.ToolChoice = mode
+		} else {
+			var named responsesNamedToolChoice
+			if err := json.Unmarshal(v, &named); err != nil {
+				return fmt.Errorf("responsesRequest.tool_choice: %w", err)
+			}
+			r.ToolChoice = named
+		}
+	}
 	if v, ok := raw["max_output_tokens"]; ok {
 		if err := json.Unmarshal(v, &r.MaxTokens); err != nil {
 			return fmt.Errorf("responsesRequest.max_output_tokens: %w", err)
@@ -416,6 +440,43 @@ func (r *responsesRequest) UnmarshalJSON(data []byte) error {
 		if err := json.Unmarshal(v, &r.PromptCacheKey); err != nil {
 			return fmt.Errorf("responsesRequest.prompt_cache_key: %w", err)
 		}
+	}
+	return nil
+}
+
+// responsesNamedToolChoice is the object form of tool_choice that forces one
+// function. Unlike Chat Completions, the name is not nested under "function".
+type responsesNamedToolChoice struct {
+	Type string `json:"type"`
+	Name string `json:"name"`
+}
+
+// responsesToolChoiceFromParams projects StreamParams.ToolChoice onto the
+// tool_choice wire value, gated on the resolved capability. It returns nil for
+// auto, for an unsupported mode, and for a named choice whose tool name is
+// empty or fails ValidateToolChoiceName.
+func responsesToolChoiceFromParams(params types.StreamParams, capability quirks.ToolChoiceCapability) any {
+	if !capability.Supported {
+		return nil
+	}
+	switch params.ToolChoice {
+	case types.ToolChoiceRequired:
+		if capability.Required {
+			return "required"
+		}
+	case types.ToolChoiceNone:
+		if capability.None {
+			return "none"
+		}
+	case types.ToolChoiceTool:
+		if !capability.NamedTool || params.ToolChoiceName == "" {
+			return nil
+		}
+		if err := types.ValidateToolChoiceName(params.ToolChoiceName); err != nil {
+			warnInvalidToolChoiceName("openai-responses", params.Model, len(params.ToolChoiceName))
+			return nil
+		}
+		return responsesNamedToolChoice{Type: "function", Name: params.ToolChoiceName}
 	}
 	return nil
 }
@@ -1746,6 +1807,7 @@ func buildResponsesRequest(params types.StreamParams, q quirks.ProviderQuirks, s
 		Instructions:      instructions,
 		Input:             input,
 		Tools:             tools,
+		ToolChoice:        responsesToolChoiceFromParams(params, q.ToolChoice),
 		strictFallbacks:   fallbacks,
 		strictNulls:       nulls,
 		MaxTokens:         params.MaxTokens,
@@ -1803,12 +1865,11 @@ func (o *OpenAIResponsesAdapter) Stream(ctx context.Context, params types.Stream
 		slog.Any("rules", ruleDescriptions(appliedRules)),
 	)
 
-	// The Responses request body carries no tool_choice field, so a
-	// non-auto ToolChoice requested against this adapter is silently
-	// downgraded to auto. Warn once per Stream call so the downgrade is
-	// observable. Only the static mode integer and the adapter / model
-	// identifiers are logged — never message content or any secret-derived
-	// value.
+	// A model with no advertised tool-choice support gets no tool_choice
+	// field, so a non-auto ToolChoice is downgraded to auto. Warn once per
+	// Stream call so the downgrade is observable. Only the static mode
+	// integer and the adapter / model identifiers are logged, never message
+	// content or any secret-derived value.
 	if params.ToolChoice != types.ToolChoiceAuto && !q.ToolChoice.Supported {
 		logger.WarnContext(ctx, "openai-responses tool-choice downgraded to auto: adapter does not support tool-choice",
 			slog.String("provider.type", "openai-responses"),

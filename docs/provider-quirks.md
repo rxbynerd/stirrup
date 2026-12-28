@@ -572,6 +572,7 @@ test catch malformed paths at registry-build time.
 | `gemini`            | `gemini-3.8*`      | Gemini 3.8: identical to `gemini-3.7*` (probed on both surfaces 2026-09-29) |
 | `openai-responses`  | `*`                | OpenAI Responses: typed input items, `max_output_tokens`, `store:false`; top-level `parallel_tool_calls`; accepts schema examples (#222, #332) |
 | `openai-responses`  | `*`                | OpenAI Responses: `prompt_cache_key` from the per-run cache key (probed 2026-12-28) |
+| `openai-responses`  | `*`                | OpenAI Responses: native `tool_choice` (`auto`/`required`/`none`/named function); a history ending on an assistant message is accepted (`required`, `none` and named probed 2026-12-28) |
 | `openai-responses`  | `o[1-9]*`          | OpenAI Responses o-series: strict tools; request `reasoning.encrypted_content`; replay output items; omit sampling params (documented, not probed) |
 | `openai-responses`  | `gpt-5*`           | OpenAI Responses gpt-5 family: strict tools; request `reasoning.encrypted_content`; replay output items; omit sampling params (strict and include probed on `gpt-5.4` to `gpt-5.6`, replay on `gpt-5.6-sol`; `temperature` is a 400 on `gpt-5.5` and `gpt-5.6`, and its omission is conservative on `gpt-5.4`, which accepts it; earlier ids documented) |
 | `openai-responses`  | `gpt-5.4*`         | OpenAI Responses gpt-5.4: `reasoning.effort` `low`..`xhigh` (probed 2026-12-28) |
@@ -1495,8 +1496,8 @@ concerns are tracked separately:
     nothing after that reply, the next request ends on an assistant
     turn, which Anthropic treats as a prefill. The native strategy is
     chosen for every Anthropic model whose `ToolChoice` capability
-    advertises `Required`, which is every model except Sonnet 5.5,
-    Opus 5.5, Fable 5.1 and Mythos 5.1
+    advertises `Required`, which is every model except Sonnet and Opus
+    from 5.5 on and Fable and Mythos from 5.1 on
     (`applyAnthropicAutoToolChoiceOnly` routes those to the prompt
     strategy). The base Anthropic and Gemini rules therefore set
     `ToolChoice.RejectsTrailingAssistant`, and for a provider with
@@ -1559,7 +1560,7 @@ concerns are tracked separately:
     | `gemini` | `gemini-3.1-pro-preview` | AI Studio | 200, one `functionCall` | 200, one `functionCall` |
     | `openai-compatible` | `gpt-5.5` (OpenAI direct) | Chat Completions | 200, tool call | 200, tool call |
     | `openai-compatible` | `openai/gpt-5.5` (OpenRouter) | Chat Completions | 200, tool call | 200, tool call |
-    | `openai-responses` | default model | Responses | unprobed | unprobed |
+    | `openai-responses` | `gpt-4.1` to `gpt-6.3-astra` (OpenAI direct) | Responses | 200, tool call (probed 2026-12-28) | not probed |
 
     Every Gemini 400 carried `Requests ending with a model turn are
     not supported.`, with and without `allowedFunctionNames`.
@@ -1590,10 +1591,17 @@ concerns are tracked separately:
     Third-party OpenAI-compatible endpoints (DeepSeek, GLM, local
     servers) were not probed; if one rejects a trailing assistant
     message, set the flag on a model-scoped `openai-compatible` rule.
-    First-party `gpt-6*` cannot reach the native path: a request with
-    tools on Chat Completions fails before send, and
-    `openai-responses` resolves no native tool-choice capability, so
-    it takes the prompt strategy. Probe procedure for a new row:
+    `openai-responses` does not set the flag either: the `*` rule
+    advertises `auto`, `required`, `none` and named choices, and the
+    2026-12-28 probe returned a call on a history ending with the
+    model's own no-tool answer on `gpt-6.3-astra`, `gpt-6.2-sol`,
+    `gpt-6.1-terra`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.5`,
+    `gpt-5.4-mini`, `gpt-5.2`, `gpt-4.1` and `gpt-4o`. The rule does
+    not match a vendor-prefixed id such as `openai/gpt-5.6-luna`,
+    where the adapter logs a downgrade to `auto` and the policy takes
+    the prompt strategy. First-party `gpt-5.6*` and `gpt-6*` cannot
+    reach the native path on Chat Completions, where a request with
+    tools fails before send. Probe procedure for a new row:
     send a request with one tool, a history of `user`, `assistant`
     (plain text, no tool use), a required tool choice, and a small
     output cap; record the HTTP status and the error body (never the
