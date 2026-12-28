@@ -26,15 +26,16 @@ func (b *thinkingBinding) equal(other *thinkingBinding) bool {
 // toolDefs. When either differs from the request the history was last sent
 // with, in this run or in the run a follow-up continues, its thinking
 // blocks are stripped, since they could no longer be replayed. Unlike the
-// historyRewritten strip, which applies to each request's copy, the caller
-// keeps the stripped history, so thinking produced afterwards stays
-// replayable. The request's binding becomes the one later requests compare
-// against.
+// historyRewritten strip, which applies to each request's copy and makes
+// this one unnecessary, the caller keeps the stripped history, so thinking
+// produced afterwards stays replayable. toolDefs are the definitions the
+// request sends for messages, un-deferred ones included. The request's
+// binding becomes the one later requests compare against.
 func (l *AgenticLoop) bindRequestThinking(ctx context.Context, systemPrompt string, toolDefs []types.ToolDefinition, messages []types.Message) []types.Message {
 	binding := &thinkingBinding{system: systemPrompt, tools: slices.Clone(toolDefs)}
 	previous := l.requestBinding
 	l.requestBinding = binding
-	if previous == nil || previous.equal(binding) || !hasThinkingBlocks(messages) {
+	if previous == nil || l.historyRewritten || previous.equal(binding) || !hasThinkingBlocks(messages) {
 		return messages
 	}
 	l.Logger.InfoContext(ctx, "thinking blocks dropped from the history: the system prompt or tools differ from the request they were last sent with",
@@ -43,6 +44,17 @@ func (l *AgenticLoop) bindRequestThinking(ctx context.Context, systemPrompt stri
 		"tools.after", len(binding.tools),
 	)
 	return types.StripThinkingBlocks(messages)
+}
+
+// bindPreparedTools returns the tool definitions the request carrying
+// prepared sends, and records them in the request's binding. They differ
+// from those bindRequestThinking compared only when the context strategy
+// dropped a search result, which sets historyRewritten and so has already
+// stripped the thinking from prepared.
+func (l *AgenticLoop) bindPreparedTools(toolDefs []types.ToolDefinition, search lazySearch, prepared []types.Message) []types.ToolDefinition {
+	sent := l.undeferUnreferenced(toolDefs, search, prepared)
+	l.requestBinding = &thinkingBinding{system: l.requestBinding.system, tools: slices.Clone(sent)}
+	return sent
 }
 
 func hasThinkingBlocks(messages []types.Message) bool {

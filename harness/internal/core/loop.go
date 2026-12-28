@@ -930,7 +930,7 @@ func (l *AgenticLoop) runInnerLoop(
 		// these consume context but aren't in the message history.
 		toolDefs, search := l.visibleTools(selection)
 		l.turnSearch = search
-		messages = l.bindRequestThinking(ctx, systemPrompt, toolDefs, messages)
+		messages = l.bindRequestThinking(ctx, systemPrompt, l.undeferUnreferenced(toolDefs, search, messages), messages)
 		structuredResults := l.sendsStructuredResults(selection.Provider, selection.Model)
 		currentTokens := estimateCurrentTokens(messages, structuredResults) +
 			estimateSystemPromptTokens(systemPrompt) +
@@ -1029,7 +1029,7 @@ func (l *AgenticLoop) runInnerLoop(
 			Model:            selection.Model,
 			System:           systemPrompt,
 			Messages:         l.presentToolReferences(preparedMessages),
-			Tools:            l.undeferUnreferenced(toolDefs, search, preparedMessages),
+			Tools:            l.bindPreparedTools(toolDefs, search, preparedMessages),
 			MaxTokens:        responseReserve,
 			Temperature:      temperature,
 			ReasoningEffort:  config.ReasoningEffort,
@@ -1079,7 +1079,7 @@ func (l *AgenticLoop) runInnerLoop(
 				return messages, prepOutcome, finalAssistantText, nil
 			}
 			params.Messages = l.presentToolReferences(preparedMessages)
-			params.Tools = l.undeferUnreferenced(toolDefs, search, preparedMessages)
+			params.Tools = l.bindPreparedTools(toolDefs, search, preparedMessages)
 		}
 		if attempt.err != nil {
 			chat.End(trace.ChatSpanEnd{Summary: attempt.summary, Record: sentRecord(turn, selection.Model, params), ErrorType: attempt.errorType, ErrorText: attempt.errText})

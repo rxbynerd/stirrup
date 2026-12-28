@@ -190,6 +190,35 @@ func TestLoop_PauseContinuationDiscardedAtOutputLimitUndefersTheToolsItLoaded(t 
 	check.True(toolDefinitionNamed(t, sent[2].Tools, lazySecondMCPTool).Deferred)
 }
 
+// TestLoop_UndeferringALoadedToolDropsThinking pins that un-deferring a
+// loaded tool counts as a changed tool list, so the request carries none of
+// the thinking produced while the tool was deferred, and that thinking
+// produced under the new list is replayed.
+func TestLoop_UndeferringALoadedToolDropsThinking(t *testing.T) {
+	must := require.New(t)
+	prov := &scriptedParamsProvider{calls: [][]types.StreamEvent{
+		turnEvents("tool_use", []types.StreamEvent{{Type: "thinking", ThoughtSignature: "sig-1"}, toolCall("c1", "test_tool", `{}`)}),
+		turnEvents("max_tokens", nativeSearchEvents("srvtoolu_1", "github", lazyMCPTool)),
+		turnEvents("tool_use", []types.StreamEvent{{Type: "thinking", ThoughtSignature: "sig-3"}, toolCall("c3", "test_tool", `{}`)}),
+	}}
+	loop, _ := buildTwoDeferredLazyTestLoop(t, prov)
+
+	_, err := loop.Run(context.Background(), buildTestConfig())
+	must.NoError(err)
+	sent := prov.sent()
+	must.Len(sent, 4)
+
+	must.Equal(sent[0].Tools, sent[1].Tools)
+	must.Equal([]string{"sig-1"}, thinkingSignatures(sent[1].Messages))
+
+	must.False(hasToolSearchResult(sent[2].Messages), "output-limit recovery discards the search")
+	must.False(toolDefinitionNamed(t, sent[2].Tools, lazyMCPTool).Deferred)
+	must.Empty(thinkingSignatures(sent[2].Messages))
+
+	must.Equal(sent[2].Tools, sent[3].Tools)
+	must.Equal([]string{"sig-3"}, thinkingSignatures(sent[3].Messages))
+}
+
 func TestLoop_NativeTurnWithEveryDeferredToolUndeferredStillAsksForTheSearch(t *testing.T) {
 	must := require.New(t)
 	check := assert.New(t)
@@ -279,6 +308,7 @@ func TestLoop_ForcedCompactionRetryUndefersLoadedToolWhoseReferenceWasTrimmed(t 
 	check := assert.New(t)
 	prov := &overflowScriptProvider{script: []overflowStep{
 		{events: turnEvents("tool_use",
+			[]types.StreamEvent{{Type: "thinking", ThoughtSignature: "sig-1"}},
 			nativeSearchEvents("srvtoolu_1", "github", lazyMCPTool),
 			[]types.StreamEvent{toolCall("c1", "test_tool", `{}`)})},
 		{events: turnEvents("tool_use", []types.StreamEvent{toolCall("c2", "big_tool", `{}`)})},
@@ -294,6 +324,9 @@ func TestLoop_ForcedCompactionRetryUndefersLoadedToolWhoseReferenceWasTrimmed(t 
 
 	rejected, retried := prov.requests[3], prov.requests[4]
 	must.True(hasToolSearchResult(rejected.Messages))
+	check.Equal([]string{"sig-1"}, thinkingSignatures(rejected.Messages))
+	check.Empty(thinkingSignatures(retried.Messages))
+	check.Equal(retried.Tools, loop.requestBinding.tools, "the binding holds the tool list the retry sent")
 	check.True(toolDefinitionNamed(t, rejected.Tools, lazyMCPTool).Deferred)
 	must.False(hasToolSearchResult(retried.Messages), "the forced compaction drops the search exchange")
 	check.False(toolDefinitionNamed(t, retried.Tools, lazyMCPTool).Deferred)
