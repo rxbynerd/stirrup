@@ -37,7 +37,8 @@ var modeRequirements = map[string]modeRequirement{
 // unless maxRetries > 0. It fires only on turns before any tool call,
 // counting a continued follow-up's carried tool calls, when tools were
 // available, none was called, the turn did
-// not stop on a refusal or a full context window, the mode has a tool
+// not stop on a refusal, a full context window, a failed schema
+// enforcement or the output limit, the mode has a tool
 // requirement, and the retry cap has not been reached; native vs
 // prompt fallback is chosen from the resolved provider tool-choice
 // capability.
@@ -69,12 +70,12 @@ func (p *defaultEscalationPolicy) Decide(in EscalationInput) EscalationDecision 
 	if in.EscalationsSoFar >= p.maxRetries {
 		return none
 	}
-	// A refusal, a full context window or a response cut off at the
-	// output limit is not a missed tool call, and re-prompting would
-	// retry the stop rather than recover from it. The loop handles a
+	// A refusal, a full context window, a failed schema enforcement or a
+	// response cut off at the output limit is not a missed tool call, and
+	// re-prompting would retry the stop rather than recover from it. The loop handles a
 	// max_tokens stop itself.
 	switch in.StopReason {
-	case "tool_use", "refusal", types.StopReasonContextWindowExceeded, "max_tokens":
+	case "tool_use", "refusal", types.StopReasonContextWindowExceeded, types.StopReasonSchemaEnforcementFailed, "max_tokens":
 		return none
 	}
 	if !in.ToolsAvailable {

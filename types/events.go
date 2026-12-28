@@ -107,6 +107,11 @@ type InvalidToolInput struct {
 	Error string
 }
 
+// StopReasonSchemaEnforcementFailed is the stop reason a provider reports
+// when the response did not match a schema the request enforced. Its content
+// may be malformed, so its tool calls must not run.
+const StopReasonSchemaEnforcementFailed = "schema_enforcement_failed"
+
 // StopDetails is a provider's structured explanation of why a model
 // response stopped. Anthropic reports it for "refusal" stops: Type is
 // "refusal", Category names the policy area ("cyber", "bio",

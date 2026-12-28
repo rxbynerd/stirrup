@@ -257,7 +257,9 @@ The gRPC `RunTrace.stop_details` field on `done.trace` mirrors them.
 context window and is truncated) instead makes the harness compact the
 history and retry the turn once; a second overflow ends the run as
 `context_exhausted`. The harness neither retries nor continues after a
-refusal, and tool-choice escalation does not re-prompt after either.
+refusal, and tool-choice escalation does not re-prompt after either, nor
+after `schema_enforcement_failed` (the response did not match an
+enforced schema).
 Refusals cannot be triggered benignly, so the `stop_details` shape is
 documented, not probed.
 
