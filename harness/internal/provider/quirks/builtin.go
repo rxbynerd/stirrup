@@ -77,7 +77,19 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-compatible",
 			ModelMatch:   "*/gpt-6*",
-			Description:  "OpenAI gpt-6 family via gateway prefix: omit sampling params, reasoning_effort low..max (OpenRouter Chat Completions accepted low, xhigh and max with tools, probed on openai/gpt-6.3-astra and openai/gpt-6.2-sol; medium and high documented)",
+			Description:  "OpenAI gpt-6 family via gateway prefix: omit sampling params, reasoning_effort low..max (OpenRouter Chat Completions accepted, with tools, low and high on 2026-10-29 on openai/gpt-6.1-sol and openai/gpt-6-luna, and low, xhigh and max on 2026-12-28 on openai/gpt-6.3-astra and openai/gpt-6.2-sol; medium documented)",
+			LastVerified: Date("2026-12-28"),
+			Apply: func(q *ProviderQuirks) {
+				applyOpenAIReasoningClass(q)
+				q.BehaviourFlags.OpenAI.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
+			},
+		},
+		// [alst] is the astra, luna, sol and terra aliases; gpt-mini-latest
+		// stays unmatched.
+		{
+			ProviderType: "openai-compatible",
+			ModelMatch:   "~openai/gpt-[alst]*-latest",
+			Description:  "OpenAI gpt-6 family via OpenRouter latest aliases: omit sampling params, reasoning_effort low..max (low, xhigh and max accepted with tools, probed on the astra, sol, terra and luna aliases; medium and high inferred)",
 			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				applyOpenAIReasoningClass(q)
@@ -763,6 +775,13 @@ func BuiltinRules() []Rule {
 			ModelMatch:   "*/gpt-6*",
 			Description:  "OpenAI gpt-6 family via gateway prefix: structured outputs via response_format json_schema strict; enforcement depends on the gateway (documented, not probed)",
 			LastVerified: Date("2026-10-29"),
+			Apply:        applyOutputSchema,
+		},
+		{
+			ProviderType: "openai-compatible",
+			ModelMatch:   "~openai/gpt-[alst]*-latest",
+			Description:  "OpenAI gpt-6 family via OpenRouter latest aliases: structured outputs via response_format json_schema strict; enforcement depends on the gateway (inferred from the served gpt-6 ids)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 		{

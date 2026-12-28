@@ -538,7 +538,8 @@ test catch malformed paths at registry-build time.
 | `openai-compatible` | `*/gpt-5-chat*`    | OpenAI gpt-5-chat carve-out via gateway prefix: same as `gpt-5-chat*` |
 | `openai-compatible` | `gpt-5.6*`         | OpenAI gpt-5.6 family: a request with tools fails before send (tool calling needs `openai-responses`; probed on `gpt-5.6-sol` and `gpt-5.6-luna`). Endpoint profile `openai` only |
 | `openai-compatible` | `gpt-6*`           | OpenAI gpt-6 family: omit sampling params, strict tools, `reasoning_effort` `low`..`xhigh` (`max` is a 400 on Chat Completions); a request with tools fails before send (tool calling needs `openai-responses`) |
-| `openai-compatible` | `*/gpt-6*`         | OpenAI gpt-6 family via gateway prefix: omit sampling params, `reasoning_effort` `low`..`max`; tools are allowed (OpenRouter accepted tools with `low`, `xhigh` and `max`, probed 2026-12-28) |
+| `openai-compatible` | `*/gpt-6*`         | OpenAI gpt-6 family via gateway prefix: omit sampling params, `reasoning_effort` `low`..`max`; tools are allowed (OpenRouter accepted tools with `low` and `high`, probed 2026-10-29, and with `low`, `xhigh` and `max`, probed 2026-12-28) |
+| `openai-compatible` | `~openai/gpt-[alst]*-latest` | OpenRouter's `astra`, `sol`, `terra` and `luna` latest aliases, which the `*/gpt-6*` globs miss: same quirk set, structured outputs included (effort probed 2026-12-28; `~openai/gpt-mini-latest` stays unmatched) |
 | `openai-compatible` | `deepseek-v4*`     | DeepSeek v4: replay `reasoning_content`, omit sampling params, legacy `max_tokens`, `reasoning_effort` (threaded) |
 | `openai-compatible` | `deepseek-flash*`  | DeepSeek V4.1 Flash: same quirk set as `deepseek-v4*` (threaded) |
 | `openai-compatible` | `deepseek/deepseek-flash*` | DeepSeek V4.1 Flash via OpenRouter: omit sampling params, legacy `max_tokens`, `reasoning_effort`; no replay (probed 2026-10-18) |
@@ -927,7 +928,7 @@ Probed or documented acceptance (rows dated where probed):
 | DeepSeek v4 / V4.1 Flash via OpenRouter | all six (probed 2026-10-18; some hosts return no reasoning at the lower levels) |
 | GLM-5.3 (`zai-glm` profile) | `low` `high` `max`; any other value silently becomes `max` (documented) |
 | GLM-5.3 via OpenRouter (`zai-glm` profile, `z-ai/glm-5.3*`) | `low` `high` `max` (`high` and `max` accepted, probed 2026-10-29) |
-| GPT-6 family via OpenRouter (`*/gpt-6*`) | `low` `medium` `high` `xhigh` `max` (`low`, `xhigh` and `max` accepted, probed 2026-12-28) |
+| GPT-6 family via OpenRouter (`*/gpt-6*`, `~openai/gpt-[alst]*-latest`) | `low` `medium` `high` `xhigh` `max` (`low`, `xhigh` and `max` accepted, probed 2026-12-28; `high` accepted on `openai/gpt-6-luna`, probed 2026-10-29) |
 | Gemini 3.6 | `minimal` `low` `medium` `high` (probed) |
 | Gemini 3.7 / 3.8 | `low` `medium` `high` (probed) |
 

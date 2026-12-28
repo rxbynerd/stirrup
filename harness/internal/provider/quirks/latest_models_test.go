@@ -261,6 +261,26 @@ func TestGPT56_ChatCompletionsToolsNeedResponses(t *testing.T) {
 	}
 }
 
+// TestOpenRouterGPTLatestAliases_TakeGatewayGPT6Rules pins which of
+// OpenRouter's rolling aliases take the gateway gpt-6 behaviour.
+func TestOpenRouterGPTLatestAliases_TakeGatewayGPT6Rules(t *testing.T) {
+	gateway := DefaultRegistry().Resolve(Target{ProviderType: "openai-compatible", Model: "openai/gpt-6-luna"})
+	for _, alias := range []string{"astra", "sol", "terra", "luna"} {
+		t.Run(alias, func(t *testing.T) {
+			must := require.New(t)
+			q := DefaultRegistry().Resolve(Target{ProviderType: "openai-compatible", Model: "~openai/gpt-" + alias + "-latest"})
+			must.Equal(gateway, q)
+		})
+	}
+	t.Run("mini is unmatched", func(t *testing.T) {
+		must := require.New(t)
+		q := DefaultRegistry().Resolve(Target{ProviderType: "openai-compatible", Model: "~openai/gpt-mini-latest"})
+		must.Empty(q.BehaviourFlags.OpenAI.ReasoningEffortLevels)
+		must.False(q.BehaviourFlags.OpenAI.OmitSamplingParams)
+		must.False(q.OutputSchema.Supported)
+	})
+}
+
 // TestDeepSeekFlash_ReplayAndThinkingRules pins the V4.1 Flash id, which the
 // deepseek-v4* glob does not match: without its own rule, reasoning_content
 // is not replayed and every tool loop fails on its second turn.
