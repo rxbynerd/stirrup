@@ -186,6 +186,54 @@ func TestResponses_ReplayOutputItemsRules(t *testing.T) {
 	}
 }
 
+// TestAnthropic_ForcedToolChoiceByModelVersion pins forced tool choice to the
+// 5.0 and Haiku ids, so a dated 5.0 id is not read as a later minor version.
+func TestAnthropic_ForcedToolChoiceByModelVersion(t *testing.T) {
+	cases := map[string]bool{
+		"claude-opus-5":              true,
+		"claude-opus-5-20260401":     true,
+		"claude-sonnet-5":            true,
+		"claude-sonnet-5-20260630":   true,
+		"claude-fable-5":             true,
+		"claude-fable-5-20260607":    true,
+		"claude-fable-5@20260607":    true,
+		"claude-mythos-5":            true,
+		"claude-mythos-5-20260607":   true,
+		"claude-mythos-5@20260607":   true,
+		"claude-haiku-5-5":           true,
+		"claude-sonnet-4-6":          true,
+		"claude-opus-5-5":            false,
+		"claude-opus-5-6":            false,
+		"claude-opus-5-7":            false,
+		"claude-opus-5-6-20261221":   false,
+		"claude-sonnet-5-5":          false,
+		"claude-sonnet-5-5-20260929": false,
+		"claude-sonnet-5-6":          false,
+		"claude-sonnet-5-7":          false,
+		"claude-fable-5-1":           false,
+		"claude-fable-5-1-20260901":  false,
+		"claude-fable-5-1@20260901":  false,
+		"claude-fable-5-1:beta":      false,
+		"claude-fable-5-2":           false,
+		"claude-fable-5-3":           false,
+		"claude-mythos-5-1":          false,
+		"claude-mythos-5-2":          false,
+		"claude-mythos-5-2-20261109": false,
+		"claude-mythos-5-2@20261109": false,
+		"claude-mythos-5-2:beta":     false,
+	}
+	for model, forced := range cases {
+		t.Run(model, func(t *testing.T) {
+			must := require.New(t)
+			tc := DefaultRegistry().Resolve(Target{ProviderType: "anthropic", Model: model}).ToolChoice
+			must.True(tc.Supported)
+			must.True(tc.Auto)
+			must.Equal(forced, tc.Required)
+			must.Equal(forced, tc.NamedTool)
+		})
+	}
+}
+
 // TestDeepSeekFlash_ReplayAndThinkingRules pins the V4.1 Flash id, which the
 // deepseek-v4* glob does not match: without its own rule, reasoning_content
 // is not replayed and every tool loop fails on its second turn.

@@ -569,7 +569,8 @@ test catch malformed paths at registry-build time.
 | `anthropic`         | `claude-opus-5*`   | Anthropic Claude Opus 5 / 5.5: same as `claude-opus-4-7*` |
 | `anthropic`         | `claude-fable-5*`  | Anthropic Claude Fable 5 / 5.1: same as `claude-opus-4-7*` |
 | `anthropic`         | `claude-mythos-5*` | Anthropic Claude Mythos 5: omit sampling params (same API surface as Fable 5); effort unprobed |
-| `anthropic`         | `claude-sonnet-5-5*`, `claude-opus-5-5*`, `claude-fable-5-1*`, `claude-mythos-5-1*` | `tool_choice` auto only (`any`/`tool` are a 400) |
+| `anthropic`         | `claude-sonnet-5-[5-9]*`, `claude-opus-5-[5-9]*` | `tool_choice` auto only (`any`/`tool` are a 400; probed on 5.5 and 5.6, inferred for later 5.x) |
+| `anthropic`         | `claude-fable-5-[1-9]`, `claude-fable-5-[1-9][^0-9]*`, `claude-mythos-5-[1-9]`, `claude-mythos-5-[1-9][^0-9]*` | `tool_choice` auto only (probed on Fable 5.1 and 5.2, documented for Mythos 5.1 and 5.2, inferred for later 5.x) |
 | `anthropic`         | `claude-opus-4-[5-8]*` | Anthropic Claude Opus 4.5–4.8: native BM25 tool search with `defer_loading` (probed on `claude-opus-4-5`, first turn only) |
 | `anthropic`         | `claude-sonnet-4-[5-6]*` | Anthropic Claude Sonnet 4.5–4.6: native BM25 tool search with `defer_loading` (probed on `claude-sonnet-4-6` including the `pause_turn` resend; Sonnet 4.5 not probed) |
 | `anthropic`         | `claude-haiku-4-5*` | Anthropic Claude Haiku 4.5: native BM25 tool search with `defer_loading` (probed: stream, replay, router switch, `pause_turn`, batch) |
@@ -627,15 +628,21 @@ current snapshot, and a wider glob risks a 400 on a deployment whose
 pins the negative case (bare `gpt-4o` gets no rule) so widening the
 glob is a deliberate, tested edit rather than an accidental regression.
 
-Claude Sonnet 5.5, Opus 5.5, Fable 5.1 and Mythos 5.1 reject forced tool
-choice (`tool_choice` `any` or `tool`) with an HTTP 400, while `auto`,
-`none`, and `auto` with `disable_parallel_tool_use` still work. Their rule
-narrows `ToolChoice` to `{Supported, Auto}`, which makes the missed-tool
-escalation policy pick its prompt fallback instead of forcing a tool, and
-makes the adapter emit no `tool_choice` for a forced request. Mythos 5.1 is
-covered from documentation only; the other three were probed on
-2026-09-29. Claude Opus 5, Sonnet 5, and Fable 5 still accept forced tool
-choice.
+Claude Sonnet and Opus from 5.5 on, and Fable and Mythos from 5.1 on,
+reject forced tool choice (`tool_choice` `any` or `tool`) with an HTTP
+400, while `auto`, `none`, and `auto` with `disable_parallel_tool_use`
+still work. Their rules narrow `ToolChoice` to `{Supported, Auto}`, which
+makes the missed-tool escalation policy pick its prompt fallback instead of
+forcing a tool, and makes the adapter emit no `tool_choice` for a forced
+request. The rules also cover later 5.x ids, which is inferred: a missing
+rule ends the run with a 400, while a needless one costs only the prompt
+fallback. Fable and Mythos take two globs each, `-5-[1-9]` and
+`-5-[1-9][^0-9]*`, because `-5-[1-9]*` would match a dated Fable 5 id such
+as `claude-fable-5-20260607`. The second glob also covers suffixed ids such
+as `claude-fable-5-1@20260901` and `claude-fable-5-1:beta`. Mythos is covered from documentation only.
+Claude Opus 5, Sonnet 5, Fable 5 and every Haiku still accept forced tool
+choice. A Claude id on Bedrock resolves the same rules behind its
+`anthropic.` and cross-region prefixes.
 
 GPT-6 tool calling is Responses-only for Astra and 6.1 Sol, and available
 on Chat Completions for Sol and Luna only at `reasoning_effort: "none"`,
@@ -962,9 +969,9 @@ endpoint accepts `reasoning.summary: "auto"` and streams the summary as
 `StreamParams.OutputSchema` (a name and a JSON Schema) asks the
 provider to constrain the response text to the schema. It is the
 alternative to forced `tool_choice` as a way to obtain a JSON verdict:
-Claude Opus 5.5, Sonnet 5.5, Fable 5.1, and Mythos 5.1 return a 400 on
-`any`/`tool`, while structured outputs are GA on every first-party
-wire. The `cloud-judge` guard and the `llm-judge` verifier set it on
+Claude Opus and Sonnet from 5.5 on, and Fable and Mythos from 5.1 on,
+return a 400 on `any`/`tool`, while structured outputs are GA on every
+first-party wire. The `cloud-judge` guard and the `llm-judge` verifier set it on
 every call. No `RunConfig` field exposes it, and it is distinct from
 `RunConfig.outputSchema`, which the loop validates harness-side on the
 final answer.

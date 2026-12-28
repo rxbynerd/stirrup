@@ -539,36 +539,51 @@ func BuiltinRules() []Rule {
 			Apply:        applyAnthropicNoSamplingParamsClass,
 		},
 
-		// Forced tool choice ("any" / "tool") is a 400 from this generation
-		// on; auto and disable_parallel_tool_use still work, and the loop's
-		// missed-tool escalation falls back to a prompt nudge when Required
-		// is unadvertised.
+		// Forced tool choice ("any" / "tool") is a 400 from Sonnet and Opus 5.5
+		// and Fable and Mythos 5.1 on; auto and disable_parallel_tool_use still
+		// work, and the loop's missed-tool escalation falls back to a prompt
+		// nudge when Required is unadvertised. The Fable and Mythos globs end
+		// the minor version at one digit, so a dated 5.0 id does not match.
 		{
 			ProviderType: "anthropic",
-			ModelMatch:   "claude-sonnet-5-5*",
-			Description:  "Anthropic Claude Sonnet 5.5: tool_choice auto only (any/tool are a 400)",
-			LastVerified: Date("2026-09-29"),
+			ModelMatch:   "claude-sonnet-5-[5-9]*",
+			Description:  "Anthropic Claude Sonnet 5.5 and later 5.x: tool_choice auto only (any/tool are a 400; probed on claude-sonnet-5-5 and claude-sonnet-5-6, inferred for later 5.x)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyAnthropicAutoToolChoiceOnly,
 		},
 		{
 			ProviderType: "anthropic",
-			ModelMatch:   "claude-opus-5-5*",
-			Description:  "Anthropic Claude Opus 5.5: tool_choice auto only (any/tool are a 400)",
-			LastVerified: Date("2026-09-29"),
+			ModelMatch:   "claude-opus-5-[5-9]*",
+			Description:  "Anthropic Claude Opus 5.5 and later 5.x: tool_choice auto only (any/tool are a 400; probed on claude-opus-5-5 and claude-opus-5-6, inferred for later 5.x)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyAnthropicAutoToolChoiceOnly,
 		},
 		{
 			ProviderType: "anthropic",
-			ModelMatch:   "claude-fable-5-1*",
-			Description:  "Anthropic Claude Fable 5.1: tool_choice auto only (any/tool are a 400)",
-			LastVerified: Date("2026-09-29"),
+			ModelMatch:   "claude-fable-5-[1-9]",
+			Description:  "Anthropic Claude Fable 5.1 and later 5.x: tool_choice auto only (any/tool are a 400; probed on claude-fable-5-1 and claude-fable-5-2, inferred for later 5.x)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyAnthropicAutoToolChoiceOnly,
 		},
 		{
 			ProviderType: "anthropic",
-			ModelMatch:   "claude-mythos-5-1*",
-			Description:  "Anthropic Claude Mythos 5.1: tool_choice auto only (same API surface as Fable 5.1; any/tool are a 400)",
-			LastVerified: Date("2026-09-29"),
+			ModelMatch:   "claude-fable-5-[1-9][^0-9]*",
+			Description:  "Anthropic Claude Fable 5.1 and later 5.x: tool_choice auto only (any/tool are a 400; probed on claude-fable-5-1 and claude-fable-5-2, inferred for later 5.x)",
+			LastVerified: Date("2026-12-28"),
+			Apply:        applyAnthropicAutoToolChoiceOnly,
+		},
+		{
+			ProviderType: "anthropic",
+			ModelMatch:   "claude-mythos-5-[1-9]",
+			Description:  "Anthropic Claude Mythos 5.1 and later 5.x: tool_choice auto only (any/tool are a 400; documented for Mythos 5.1 and 5.2, inferred for later 5.x)",
+			LastVerified: Date("2026-12-28"),
+			Apply:        applyAnthropicAutoToolChoiceOnly,
+		},
+		{
+			ProviderType: "anthropic",
+			ModelMatch:   "claude-mythos-5-[1-9][^0-9]*",
+			Description:  "Anthropic Claude Mythos 5.1 and later 5.x: tool_choice auto only (any/tool are a 400; documented for Mythos 5.1 and 5.2, inferred for later 5.x)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyAnthropicAutoToolChoiceOnly,
 		},
 
