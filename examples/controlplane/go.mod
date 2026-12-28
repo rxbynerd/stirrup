@@ -1,6 +1,6 @@
 module github.com/rxbynerd/stirrup/examples/controlplane
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/rxbynerd/stirrup/gen v0.0.0
