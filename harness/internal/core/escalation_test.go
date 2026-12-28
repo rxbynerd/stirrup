@@ -223,6 +223,23 @@ var (
 	promptCaps = fakeCapabilityResolver{cap: quirks.ToolChoiceCapability{Supported: true, Required: false}}
 )
 
+// TestEscalationPolicy_ResponsesUsesNativeToolChoice pins that an
+// openai-responses model escalates with native required tool choice and no
+// added user turn.
+func TestEscalationPolicy_ResponsesUsesNativeToolChoice(t *testing.T) {
+	must := require.New(t)
+	policy := newDefaultEscalationPolicy(1, quirks.DefaultRegistry(), keyAsProviderType)
+	got := policy.Decide(EscalationInput{
+		Mode:           "execution",
+		Provider:       "openai-responses",
+		Model:          "gpt-6.3-astra",
+		StopReason:     "end_turn",
+		ToolsAvailable: true,
+	})
+	must.Equal(EscalationNative, got.Kind)
+	must.Empty(got.PromptMessage)
+}
+
 // TestEscalationPolicy_DecideByInput checks the escalation decision for each
 // combination of mode, stop reason, tool availability, and prior history.
 func TestEscalationPolicy_DecideByInput(t *testing.T) {
@@ -278,6 +295,12 @@ func TestEscalationPolicy_DecideByInput(t *testing.T) {
 			name:     "no_escalation_on_context_window_exceeded",
 			policy:   newDefaultEscalationPolicy(1, nativeCaps, keyAsProviderType),
 			mutate:   func(in *EscalationInput) { in.StopReason = "model_context_window_exceeded" },
+			wantKind: EscalationNone,
+		},
+		{
+			name:     "no_escalation_on_schema_enforcement_failed",
+			policy:   newDefaultEscalationPolicy(1, nativeCaps, keyAsProviderType),
+			mutate:   func(in *EscalationInput) { in.StopReason = "schema_enforcement_failed" },
 			wantKind: EscalationNone,
 		},
 		{
@@ -438,8 +461,8 @@ func TestEscalation_DisabledNoRetry(t *testing.T) {
 }
 
 // TestEscalation_TerminalStopReasonsNoRetry pins that an enabled policy
-// accepts a first-turn refusal or full context window as the run outcome
-// instead of re-prompting for a tool call.
+// accepts a first-turn refusal, full context window or failed schema
+// enforcement as the run outcome instead of re-prompting for a tool call.
 func TestEscalation_TerminalStopReasonsNoRetry(t *testing.T) {
 	// A context-window stop with nothing left to compact ends the run as
 	// context_exhausted rather than with the stop reason.
@@ -449,6 +472,7 @@ func TestEscalation_TerminalStopReasonsNoRetry(t *testing.T) {
 	}{
 		{stop: "refusal", wantOutcome: "refusal"},
 		{stop: "model_context_window_exceeded", wantOutcome: "context_exhausted"},
+		{stop: "schema_enforcement_failed", wantOutcome: "schema_enforcement_failed"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.stop, func(t *testing.T) {
@@ -467,6 +491,23 @@ func TestEscalation_TerminalStopReasonsNoRetry(t *testing.T) {
 			check.Equal(int64(0), countNoToolWhenRequired(t, reader))
 		})
 	}
+}
+
+func TestLoop_SchemaEnforcementFailedStopRunsNoToolCall(t *testing.T) {
+	must := require.New(t)
+	prov := &scriptedParamsProvider{calls: [][]types.StreamEvent{
+		turnEvents("schema_enforcement_failed", []types.StreamEvent{toolCall("c1", lazyMCPTool, `{}`)}),
+	}}
+	loop, _, rec, calls := buildLazyTestLoop(t, prov, types.LazyToolLoadingConfig{Eager: []string{lazyMCPTool}})
+	loop.Escalation = newDefaultEscalationPolicy(1, nativeCaps, keyAsProviderType)
+
+	_, err := loop.Run(context.Background(), buildTestConfig())
+	must.NoError(err)
+	must.Zero(*calls, "the tool call ran")
+	must.Len(prov.sent(), 1)
+	must.Len(rec.turnRecords, 1)
+	must.Equal(types.StopReasonSchemaEnforcementFailed, rec.turnRecords[0].StopReason)
+	must.Empty(rec.turnRecords[0].ToolCalls)
 }
 
 // maxTokensEscalatePolicy escalates only on an output-limit stop.

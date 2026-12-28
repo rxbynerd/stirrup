@@ -1068,7 +1068,8 @@ invoke_agent stirrup                       root span
 The structure follows the GenAI agent conventions: `chat` and
 `execute_tool` spans are siblings under their `invoke_agent` span, and
 a `chat` span covers inference only, so its duration is model latency.
-A request re-sent after a context-overflow compaction has different
+A request re-sent after a context-overflow compaction, or without the
+thinking blocks the provider rejected, has different
 input and gets its own `chat` span; a transient-error retry stays
 inside one, as another `provider.stream` child. `turn.number` on
 both `chat` and `execute_tool` spans reconstructs the turns: a tool
@@ -1118,10 +1119,11 @@ Failures set error status with a scrubbed description and an
 the `error.type` of the run's last failed `chat` request when there is
 one, and the status description is the scrubbed run error;
 `provider_request_failed`,
-`provider_stream_failed`, `context_overflow`, `cancelled`, or
+`provider_stream_failed`, `context_overflow`, `thinking_binding` (the
+provider rejected replayed thinking blocks), `cancelled`, or
 `timeout` on `chat` and `provider.stream` spans; the tool failure
-category on `execute_tool` spans. The `context_overflow`, `cancelled`
-and `timeout` values are span-only: the
+category on `execute_tool` spans. The `context_overflow`, `thinking_binding`,
+`cancelled` and `timeout` values are span-only: the
 `gen_ai.client.operation.duration` metric labels the same failed
 request `provider_request_failed` or `provider_stream_failed`, so its
 label set stays the failure categories. Exception events carry the Go
@@ -1250,8 +1252,8 @@ A provider's native tool search appears in the messages as the
 schema's server tool parts: a `server_tool_call` part with the search
 tool's name and arguments, and a `server_tool_call_response` part whose
 `server_tool_call_response` object, typed `tool_search`, lists the
-loaded tools in `tool_references` or carries the provider's error code
-in `error`.
+tools the search returned, eager ones included, in `tool_references` or
+carries the provider's error code in `error`.
 
 The tool call identifier (`gen_ai.tool.call.id`) is a correlation key
 rather than content and is emitted on every `execute_tool` span

@@ -15,6 +15,29 @@ import (
 	"github.com/rxbynerd/stirrup/types"
 )
 
+// TestBedrockQuirksTarget_ForcedToolChoiceMatchesBareID pins that a Claude id
+// behind Bedrock's prefixes resolves the forced tool choice of the bare id.
+func TestBedrockQuirksTarget_ForcedToolChoiceMatchesBareID(t *testing.T) {
+	cases := map[string]bool{
+		"us.anthropic.claude-opus-5-6":                   false,
+		"global.anthropic.claude-sonnet-5-6":             false,
+		"us.anthropic.claude-fable-5-2":                  false,
+		"global.anthropic.claude-mythos-5-2":             false,
+		"us.anthropic.claude-fable-5-1-20260901-v1:0":    false,
+		"us.anthropic.claude-fable-5-20260607-v1:0":      true,
+		"global.anthropic.claude-sonnet-5-20260630-v1:0": true,
+		"us.anthropic.claude-haiku-5-5":                  true,
+	}
+	for model, forced := range cases {
+		t.Run(model, func(t *testing.T) {
+			must := require.New(t)
+			got := quirks.DefaultRegistry().Resolve(BedrockQuirksTarget(model)).ToolChoice
+			must.Equal(forced, got.Required)
+			must.Equal(forced, got.NamedTool)
+		})
+	}
+}
+
 func TestBedrockQuirksTarget_MapsModelIDs(t *testing.T) {
 	anthropicOnBedrock := func(model string) quirks.Target {
 		return quirks.Target{ProviderType: "anthropic", Endpoint: quirks.EndpointBedrock, Model: model}

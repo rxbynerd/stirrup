@@ -930,7 +930,7 @@ func (l *AgenticLoop) runInnerLoop(
 		// these consume context but aren't in the message history.
 		toolDefs, search := l.visibleTools(selection)
 		l.turnSearch = search
-		messages = l.bindRequestThinking(ctx, systemPrompt, toolDefs, messages)
+		messages = l.bindRequestThinking(ctx, systemPrompt, l.undeferUnreferenced(toolDefs, search, messages), messages)
 		structuredResults := l.sendsStructuredResults(selection.Provider, selection.Model)
 		currentTokens := estimateCurrentTokens(messages, structuredResults) +
 			estimateSystemPromptTokens(systemPrompt) +
@@ -1029,7 +1029,7 @@ func (l *AgenticLoop) runInnerLoop(
 			Model:            selection.Model,
 			System:           systemPrompt,
 			Messages:         l.presentToolReferences(preparedMessages),
-			Tools:            l.undeferUnreferenced(toolDefs, search, preparedMessages),
+			Tools:            l.bindPreparedTools(toolDefs, search, preparedMessages),
 			MaxTokens:        responseReserve,
 			Temperature:      temperature,
 			ReasoningEffort:  config.ReasoningEffort,
@@ -1042,19 +1042,48 @@ func (l *AgenticLoop) runInnerLoop(
 
 		// A request that exceeds the context window gets one forced
 		// compaction and retry per turn; a second overflow ends the run.
-		// Each request has its own chat span, ended on every path below.
+		// One rejected for the thinking it replays is resent without any,
+		// so a repeat of that rejection has nothing left to drop and ends
+		// the run. Each request has its own chat span, ended on every path
+		// below.
 		var attempt providerAttempt
 		var chat trace.ChatSpan
 		var chatCtx context.Context
 		rejected := 0
+		recovers := func(fault requestFault) bool {
+			switch fault {
+			case faultContextOverflow:
+				return rejected == 0
+			case faultThinkingBinding:
+				return hasThinkingBlocks(params.Messages)
+			}
+			return false
+		}
 		for {
 			chatCtx, chat = l.startChatSpan(ctx, config, turn, selection, selectedProvider, params)
-			attempt = l.requestProvider(chatCtx, config, tokenTracker, ledger, turn, selection, selectedProvider, providerAttrs, params, requestTokens, rejected == 0, windDown)
+			attempt = l.requestProvider(chatCtx, config, tokenTracker, ledger, turn, selection, selectedProvider, providerAttrs, params, requestTokens, recovers, windDown)
 			if attempt.err == nil && attempt.inputReported {
 				calibration.observe(requestTokens, attempt.tokens.Input)
 			}
-			if ctx.Err() != nil || !attempt.overflowed() {
+			fault := attempt.fault()
+			if ctx.Err() != nil || fault == faultNone {
 				break
+			}
+			if fault == faultThinkingBinding {
+				if !recovers(fault) {
+					break
+				}
+				chat.End(trace.ChatSpanEnd{Summary: attempt.summary, Record: sentRecord(turn, selection.Model, params), ErrorType: attempt.errorType, ErrorText: attempt.errText})
+				l.reportThinkingRetry(chatCtx, turn, selection, attempt)
+				stripped := types.StripThinkingBlocks(messages)
+				freed := estimateCurrentTokens(messages, structuredResults) - estimateCurrentTokens(stripped, structuredResults)
+				messages = stripped
+				preparedMessages = types.StripThinkingBlocks(preparedMessages)
+				params.Messages = l.presentToolReferences(preparedMessages)
+				requestTokens -= freed
+				budget.prepare.CurrentTokens -= freed
+				l.lastContextTokens.Store(int64(requestTokens))
+				continue
 			}
 			if attempt.err == nil {
 				// The response filled the window: its tokens are charged
@@ -1079,7 +1108,7 @@ func (l *AgenticLoop) runInnerLoop(
 				return messages, prepOutcome, finalAssistantText, nil
 			}
 			params.Messages = l.presentToolReferences(preparedMessages)
-			params.Tools = l.undeferUnreferenced(toolDefs, search, preparedMessages)
+			params.Tools = l.bindPreparedTools(toolDefs, search, preparedMessages)
 		}
 		if attempt.err != nil {
 			chat.End(trace.ChatSpanEnd{Summary: attempt.summary, Record: sentRecord(turn, selection.Model, params), ErrorType: attempt.errorType, ErrorText: attempt.errText})
@@ -1109,7 +1138,7 @@ func (l *AgenticLoop) runInnerLoop(
 		if continuesPause && len(messages) > 0 {
 			pausedBlocks = messages[len(messages)-1].Content
 		}
-		attempt.toolsLoaded = l.loadSearchedTools(chatCtx, sr.Blocks, pausedBlocks, params.ToolSearch)
+		attempt.toolsLoaded = l.loadSearchedTools(chatCtx, sr.Blocks, pausedBlocks, search)
 		summary := l.recordAttemptUsage(chatCtx, config, tokenTracker, ledger, turn, selection, selectedProvider, attempt, dispatched, outputLimitRecovery, windDown)
 		// A turn that dispatches tool calls is recorded after them, so its
 		// summary includes the tools a harness tool_search loaded.

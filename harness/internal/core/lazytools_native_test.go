@@ -1,9 +1,12 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -22,6 +25,9 @@ func nativeToolSearch(variant string) ToolSearchSupport {
 		return quirks.ToolSearchCapability{Supported: true, Variant: variant}
 	}
 }
+
+// nativeBM25 is the search a turn offers under nativeToolSearch("bm25").
+var nativeBM25 = lazySearch{native: true, tool: "tool_search_tool_bm25"}
 
 func nativeSearchEvents(id, query string, refs ...string) []types.StreamEvent {
 	return []types.StreamEvent{
@@ -90,7 +96,7 @@ func TestLoop_LazyTools_UnsolicitedSearchResultLoadsNothing(t *testing.T) {
 	must.Nil(rec.turnRecords[0].ToolsLoaded)
 }
 
-func TestLoop_LazyTools_NativeSearchKeepsOnlyRegisteredDeferredTools(t *testing.T) {
+func TestLoop_LazyTools_NativeSearchLoadsOnlyRegisteredDeferredTools(t *testing.T) {
 	must := require.New(t)
 	prov := &scriptedParamsProvider{calls: [][]types.StreamEvent{
 		turnEvents("end_turn", nativeSearchEvents("srvtoolu_1", "github", "mcp_github_invented", lazyMCPTool, "test_tool")),
@@ -100,7 +106,7 @@ func TestLoop_LazyTools_NativeSearchKeepsOnlyRegisteredDeferredTools(t *testing.
 
 	_, err := loop.Run(context.Background(), buildTestConfig())
 	must.NoError(err)
-	must.Equal([]string{lazyMCPTool}, rec.turnRecords[0].ModelOutput[1].ToolReferences, "unknown and eager names are dropped")
+	must.Equal([]string{lazyMCPTool, "test_tool"}, rec.turnRecords[0].ModelOutput[1].ToolReferences, "names of registered tools are recorded, in order")
 	must.Equal([]string{lazyMCPTool}, rec.turnRecords[0].ToolsLoaded)
 	must.Equal(1, loop.LazyTools.LoadedCount())
 	loadedEvents := toolsLoadedEvents(tp)
@@ -128,11 +134,87 @@ func TestLoadSearchedTools_CapsReferencesPerResult(t *testing.T) {
 		{Type: "tool_search_result", ToolUseID: "srvtoolu_1", ToolReferences: refs},
 	}
 
-	loaded := loop.loadSearchedTools(context.Background(), blocks, nil, true)
+	loaded := loop.loadSearchedTools(context.Background(), blocks, nil, nativeBM25)
 	must.Len(blocks[1].ToolReferences, maxSearchReferences)
 	must.Equal(refs[:maxSearchReferences], blocks[1].ToolReferences)
 	must.Equal(refs[:maxSearchReferences], loaded)
 	must.Equal(maxSearchReferences, loop.LazyTools.LoadedCount())
+}
+
+// TestLoadSearchedTools_DropsNamesTheRequestDidNotSend pins that a name the
+// API would reject on replay is neither stored nor loaded, and that the
+// debug record of the drop is bounded. The harness tool_search is
+// registered but is not on a request that offers a native search.
+func TestLoadSearchedTools_DropsNamesTheRequestDidNotSend(t *testing.T) {
+	must := require.New(t)
+	loop, _, _, _ := buildLazyTestLoop(t, &scriptedParamsProvider{}, types.LazyToolLoadingConfig{})
+	var logs bytes.Buffer
+	loop.Logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	overlong := strings.Repeat("n", maxLoggedSearchReferenceBytes) + "TAIL"
+	blocks := []types.ContentBlock{{Type: "tool_search_result", ToolUseID: "srvtoolu_1", ToolReferences: []string{
+		"mcp_github_invented", types.ToolSearchToolName, "tool_search_tool_regex", overlong, "tool_search_tool_bm25", lazyMCPTool,
+	}}}
+
+	loaded := loop.loadSearchedTools(context.Background(), blocks, nil, nativeBM25)
+	must.Equal([]string{"tool_search_tool_bm25", lazyMCPTool}, blocks[0].ToolReferences)
+	must.Equal([]string{lazyMCPTool}, loaded)
+	must.Contains(logs.String(), "dropped=4")
+	must.Contains(logs.String(), "mcp_github_invented")
+	must.NotContains(logs.String(), "TAIL")
+}
+
+func TestLoadSearchedTools_ErroredResultLoadsNothing(t *testing.T) {
+	must := require.New(t)
+	loop, tp, _, _ := buildLazyTestLoop(t, &scriptedParamsProvider{}, types.LazyToolLoadingConfig{})
+	blocks := []types.ContentBlock{
+		{Type: "tool_search", ID: "srvtoolu_1", Name: "tool_search_tool_bm25"},
+		{Type: "tool_search_result", ToolUseID: "srvtoolu_1", IsError: true, Name: "unavailable", ToolReferences: []string{lazyMCPTool}},
+	}
+
+	must.Empty(loop.loadSearchedTools(context.Background(), blocks, nil, nativeBM25))
+	must.False(loop.LazyTools.Loaded(lazyMCPTool))
+	must.Empty(toolsLoadedEvents(tp))
+}
+
+func TestLoadSearchedTools_WithoutLazyLoadingKeepsNoReferences(t *testing.T) {
+	must := require.New(t)
+	loop := buildTestLoop(nil)
+	blocks := []types.ContentBlock{{Type: "tool_search_result", ToolUseID: "srvtoolu_1", ToolReferences: []string{"test_tool"}}}
+
+	must.Empty(loop.loadSearchedTools(context.Background(), blocks, nil, lazySearch{}))
+	must.Empty(blocks[0].ToolReferences)
+}
+
+// TestLoop_LazyTools_NativeSearchReplaysEveryReference pins that the next
+// request carries a search result exactly as the provider returned it,
+// including references to eager tools and to the search tool, and keeps the
+// signed thinking after it, which is bound to that content.
+func TestLoop_LazyTools_NativeSearchReplaysEveryReference(t *testing.T) {
+	must := require.New(t)
+	refs := []string{"test_tool", lazyMCPTool, "tool_search_tool_bm25"}
+	prov := &scriptedParamsProvider{calls: [][]types.StreamEvent{
+		turnEvents("tool_use",
+			[]types.StreamEvent{{Type: "thinking", ThoughtSignature: "sig-before"}},
+			nativeSearchEvents("srvtoolu_1", "github", refs...),
+			[]types.StreamEvent{{Type: "thinking", ThoughtSignature: "sig-after"}, toolCall("c1", lazyMCPTool, `{}`)}),
+	}}
+	loop, tp, _, calls := buildLazyTestLoop(t, prov, types.LazyToolLoadingConfig{})
+	loop.ToolSearch = nativeToolSearch("bm25")
+
+	_, err := loop.Run(context.Background(), buildTestConfig())
+	must.NoError(err)
+	must.Equal(1, *calls)
+	loadedEvents := toolsLoadedEvents(tp)
+	must.Len(loadedEvents, 1)
+	must.Equal([]string{lazyMCPTool}, loadedEvents[0].Tools, "only the deferred tool is loaded")
+
+	sent := prov.sent()
+	must.Len(sent, 2)
+	assistant := sent[1].Messages[1]
+	must.Equal([]string{"thinking", "tool_search", "tool_search_result", "thinking", "tool_use"}, blockTypes(assistant))
+	must.Equal(refs, assistant.Content[2].ToolReferences)
+	must.Equal([]string{"sig-before", "sig-after"}, thinkingSignatures(sent[1].Messages))
+	must.Equal(sent[0].Tools, sent[1].Tools)
 }
 
 func TestLoadSearchedTools_OrphanResultLoadsUnderTheSameRules(t *testing.T) {
@@ -142,10 +224,11 @@ func TestLoadSearchedTools_OrphanResultLoadsUnderTheSameRules(t *testing.T) {
 		{Type: "tool_search_result", ToolUseID: "srvtoolu_orphan", ToolReferences: []string{lazyMCPTool, "mcp_github_invented"}},
 	}
 
-	must.NotPanics(func() { loop.loadSearchedTools(context.Background(), blocks, nil, true) })
+	must.NotPanics(func() { loop.loadSearchedTools(context.Background(), blocks, nil, nativeBM25) })
 	must.Equal([]string{lazyMCPTool}, blocks[0].ToolReferences)
 	loadedEvents := toolsLoadedEvents(tp)
 	must.Len(loadedEvents, 1)
+	must.Equal([]string{lazyMCPTool}, loadedEvents[0].Tools)
 	must.Empty(loadedEvents[0].Name)
 	must.Equal(types.ToolsLoadedSourceNative, loadedEvents[0].Source)
 }

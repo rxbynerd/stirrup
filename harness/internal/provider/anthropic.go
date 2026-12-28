@@ -822,6 +822,7 @@ var anthropicRefusalCategories = map[string]bool{
 	"frontier_llm":         true,
 	"reasoning_extraction": true,
 	"general_harms":        true,
+	"cryptanalysis":        true,
 }
 
 // parseAnthropicStopDetails reads the documented refusal fields of
@@ -1105,8 +1106,11 @@ func (a *AnthropicAdapter) Stream(ctx context.Context, params types.StreamParams
 		a.recordLatency(ctx, start, metricAttrs)
 		if len(body) > 0 {
 			err := fmt.Errorf("anthropic API returned status %d: %s", resp.StatusCode, body)
-			if anthropicContextOverflow(resp.StatusCode, body) {
+			switch {
+			case anthropicContextOverflow(resp.StatusCode, body):
 				err = types.MarkContextOverflow(err)
+			case anthropicThinkingBindingMismatch(resp.StatusCode, body):
+				err = types.MarkThinkingBindingMismatch(err)
 			}
 			return nil, classifyStatusError(err, resp.StatusCode, body)
 		}

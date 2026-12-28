@@ -173,7 +173,7 @@ suite "openai-responses-empty-tool-output-regression" {
     model_router {
       type     = "static"
       provider = "openai-responses"
-      model    = "gpt-5.4-nano"
+      model    = "gpt-6-luna"
     }
   }
 

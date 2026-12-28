@@ -83,7 +83,8 @@ func (l *AgenticLoop) emitTurnStarted(turn int, model, providerType string) {
 
 // committableAssistantBlocks returns the blocks of a turn ending with
 // stopReason that may enter history, and whether any remain. Only tool_use
-// turns are dispatched, so other stops drop their tool calls and empty
+// turns are dispatched, so other stops drop their tool calls, the thinking
+// after the first of them, which is bound to the dropped call, and empty
 // text, which providers reject; a max_tokens turn needs text, as thinking
 // cut off before its signature cannot replay. A tool_use stop without tool
 // calls, or a response without a stop reason, is never kept: the run errors
@@ -96,8 +97,13 @@ func committableAssistantBlocks(stopReason string, blocks []types.ContentBlock) 
 		return nil, false
 	}
 	kept := make([]types.ContentBlock, 0, len(blocks))
-	for _, b := range withoutToolUse(blocks) {
-		if b.Type != "text" || b.Text != "" {
+	droppedCall := false
+	for _, b := range blocks {
+		switch {
+		case b.Type == "tool_use":
+			droppedCall = true
+		case droppedCall && types.IsThinkingBlock(b), b.Type == "text" && b.Text == "":
+		default:
 			kept = append(kept, b)
 		}
 	}

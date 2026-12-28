@@ -336,8 +336,8 @@ type genAIServerToolCall struct {
 }
 
 // genAIServerToolCallResponse is a GenericServerToolCallResponse for a
-// tool search: the tools it loaded, or its error code. Both are pointers
-// so a search that loaded nothing still carries an empty list and an
+// tool search: the tools it returned, or its error code. Both are pointers
+// so a search that matched nothing still carries an empty list and an
 // error without a code still carries the key.
 type genAIServerToolCallResponse struct {
 	Type           string    `json:"type"`
@@ -455,7 +455,7 @@ func genAIParts(blocks []types.ContentBlock) []genAIPart {
 }
 
 // toolSearchResponse returns a tool_search_result block's outcome: its
-// error code when the search failed, otherwise the tools it loaded.
+// error code when the search failed, otherwise the tools it returned.
 func toolSearchResponse(b types.ContentBlock) *genAIServerToolCallResponse {
 	response := &genAIServerToolCallResponse{Type: genAIToolSearchType}
 	if b.IsError {

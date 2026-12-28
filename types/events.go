@@ -87,9 +87,11 @@ type StreamEvent struct {
 	// serialises.
 	InvalidInput *InvalidToolInput `json:"-"`
 
-	// ToolReferences lists the wire names of the tools a
-	// "tool_search_result" event loaded; the NormalizingAdapter maps them
-	// back to registry names as it does tool_call names.
+	// ToolReferences lists the wire names a "tool_search_result" event
+	// references, as the provider returned them: deferred and eager tools and
+	// the search tool itself. The NormalizingAdapter maps them back to
+	// registry names as it does tool_call names; the loop drops any that
+	// name no tool on the request.
 	ToolReferences []string `json:"toolReferences,omitempty"`
 
 	// IsError marks a failed "tool_search_result", including one with
@@ -105,12 +107,18 @@ type InvalidToolInput struct {
 	Error string
 }
 
+// StopReasonSchemaEnforcementFailed is the stop reason a provider reports
+// when the response did not match a schema the request enforced. Its content
+// may be malformed, so its tool calls must not run.
+const StopReasonSchemaEnforcementFailed = "schema_enforcement_failed"
+
 // StopDetails is a provider's structured explanation of why a model
 // response stopped. Anthropic reports it for "refusal" stops: Type is
 // "refusal", Category names the policy area ("cyber", "bio",
-// "frontier_llm", "reasoning_extraction", "general_harms", "other" for an
-// undocumented value, or empty when the refusal maps to no named
-// category), and Explanation is the provider's human-readable reason,
+// "frontier_llm", "reasoning_extraction", "general_harms",
+// "cryptanalysis", "other" for an undocumented value, or empty when the
+// refusal maps to no named category), and Explanation is the provider's
+// human-readable reason,
 // empty when none was given. The Anthropic adapter caps Type at 64 bytes
 // and Explanation at 1 KiB.
 type StopDetails struct {

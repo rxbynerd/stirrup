@@ -119,8 +119,8 @@ func TestOpenAIRequest_ReasoningEffortRoundTrip(t *testing.T) {
 }
 
 // TestOpenAIAdapter_RejectsBeforeSend pins the Chat Completions pre-send
-// guards: tools on a first-party gpt-6 id, and an effort level outside the
-// model's allow-list. Neither may reach the API.
+// guards: tools on a first-party gpt-5.6 or gpt-6 id, and an effort level
+// outside the model's allow-list. Neither may reach the API.
 func TestOpenAIAdapter_RejectsBeforeSend(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -128,13 +128,16 @@ func TestOpenAIAdapter_RejectsBeforeSend(t *testing.T) {
 		wantErr string
 	}{
 		{"gpt-6 tools", effortParams("gpt-6-astra", "", true), `use provider type "openai-responses"`},
+		{"gpt-5.6 tools", effortParams("gpt-5.6-sol", "", true), `use provider type "openai-responses"`},
 		{"gpt-6 minimal", effortParams("gpt-6-sol", "minimal", false), `reasoningEffort "minimal" is not supported`},
+		{"gpt-6 max", effortParams("gpt-6.3-astra", "max", false), `reasoningEffort "max" is not supported`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			must := require.New(t)
 			srv, hits := countingServer(t)
 			adapter := NewOpenAICompatibleAdapter(staticBearer("k"), srv.URL, OpenAIAuthConfig{}, RetryPolicy{})
+			adapter.EndpointProfile = types.EndpointProfileOpenAI
 			_, err := adapter.Stream(context.Background(), tc.params)
 			must.ErrorContains(err, tc.wantErr)
 			must.Zero(hits.Load())
@@ -155,8 +158,7 @@ func TestOpenAIAdapter_GatewayGPT6AllowsTools(t *testing.T) {
 // shape for the GPT-5.4+ and GPT-6 families: reasoning.effort is projected
 // where the model documents it, and temperature is omitted whenever an
 // effort is sent or the model rejects sampling params, which every
-// gpt-5 and o-series model does except gpt-5-chat. The GPT-5.x and
-// o-series rows are documented, not probed.
+// gpt-5 and o-series model does except gpt-5-chat.
 func TestResponsesRequest_GPT6ReasoningAndSampling(t *testing.T) {
 	cases := []struct {
 		name, model, effort string
@@ -185,8 +187,6 @@ func TestResponsesRequest_GPT6ReasoningAndSampling(t *testing.T) {
 			[]string{`"temperature":0.1`}, []string{`"reasoning"`}},
 		{"gpt-5.4 high sends effort and omits temperature", "gpt-5.4", "high",
 			[]string{`"reasoning":{"effort":"high"}`}, []string{`"temperature"`}},
-		// gpt-5.4-mini inherits the gpt-5.4 rule; only gpt-5.4 is documented,
-		// so this row is inferred.
 		{"gpt-5.4-mini sends xhigh effort and omits temperature", "gpt-5.4-mini", "xhigh",
 			[]string{`"reasoning":{"effort":"xhigh"}`}, []string{`"temperature"`}},
 		{"gpt-5.5 without effort omits temperature and reasoning", "gpt-5.5", "",

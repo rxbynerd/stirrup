@@ -84,6 +84,8 @@ var quotaErrorCodes = map[string]bool{
 	"organization_spend_limit_exceeded": true,
 	"project_spend_limit_exceeded":      true,
 	"organization_usage_limit_exceeded": true,
+	"api_key_spend_limit_exceeded":      true,
+	"billing_not_active":                true,
 }
 
 // peekQuotaExhausted reports whether resp is a 429 whose JSON error body

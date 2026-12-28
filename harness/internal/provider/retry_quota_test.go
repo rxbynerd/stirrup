@@ -33,6 +33,8 @@ func TestDoWithRetry_QuotaExhausted429IsNotRetried(t *testing.T) {
 		{"organization spend limit exceeded", `{"error":{"message":"Organization spend limit reached.","type":"insufficient_quota","code":"organization_spend_limit_exceeded"}}`, "organization_spend_limit_exceeded"},
 		{"project spend limit exceeded", `{"error":{"message":"Project spend limit reached.","type":"insufficient_quota","code":"project_spend_limit_exceeded"}}`, "project_spend_limit_exceeded"},
 		{"organization usage limit exceeded", `{"error":{"message":"Organization usage limit reached.","type":"insufficient_quota","code":"organization_usage_limit_exceeded"}}`, "organization_usage_limit_exceeded"},
+		{"api key spend limit exceeded", `{"error":{"message":"API key spend limit reached.","type":"rate_limit_error","code":"api_key_spend_limit_exceeded"}}`, "api_key_spend_limit_exceeded"},
+		{"billing not active", `{"error":{"message":"Billing is not active.","type":"invalid_request_error","code":"billing_not_active"}}`, "billing_not_active"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

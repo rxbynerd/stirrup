@@ -10,7 +10,7 @@
   "modelRouter": {
     "type": "static",
     "provider": "openai-responses",
-    "model": "gpt-4.1"
+    "model": "gpt-6-luna"
   },
   "promptBuilder": {
     "type": "default"

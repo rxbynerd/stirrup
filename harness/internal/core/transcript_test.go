@@ -815,6 +815,40 @@ func TestCommittableAssistantBlocks_KeepsOnlyReplayableTurns(t *testing.T) {
 	}
 }
 
+// TestCommittableAssistantBlocks_DropsThinkingAfterADroppedToolCall pins
+// that thinking bound to a tool call that does not enter history does not
+// enter it either, while the text around it does.
+func TestCommittableAssistantBlocks_DropsThinkingAfterADroppedToolCall(t *testing.T) {
+	before := types.ContentBlock{Type: "thinking", ThoughtSignature: "sig-before"}
+	text := types.ContentBlock{Type: "text", Text: "answer"}
+	call := types.ContentBlock{Type: "tool_use", ID: "tc1", Name: "read_file"}
+	after := types.ContentBlock{Type: "thinking", ThoughtSignature: "sig-after"}
+	redacted := types.ContentBlock{Type: "redacted_thinking", ThoughtSignature: "data"}
+	more := types.ContentBlock{Type: "text", Text: "more"}
+	in := []types.ContentBlock{before, text, call, after, redacted, more}
+	for _, tc := range []struct {
+		stop string
+		want []types.ContentBlock
+	}{
+		{"max_tokens", []types.ContentBlock{before, text, more}},
+		{"end_turn", []types.ContentBlock{before, text, more}},
+		{"tool_use", in},
+	} {
+		t.Run(tc.stop, func(t *testing.T) {
+			must := require.New(t)
+			got, keeps := committableAssistantBlocks(tc.stop, in)
+			must.True(keeps)
+			must.Equal(tc.want, got)
+		})
+	}
+	t.Run("no dropped call", func(t *testing.T) {
+		must := require.New(t)
+		got, keeps := committableAssistantBlocks("end_turn", []types.ContentBlock{before, text, after, more})
+		must.True(keeps)
+		must.Equal([]types.ContentBlock{before, text, after, more}, got)
+	})
+}
+
 // runOrder returns the run-lifecycle events in order, naming each
 // warning by whether its message contains marker.
 func runOrder(events []types.HarnessEvent, marker string) []string {

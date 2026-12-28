@@ -904,7 +904,8 @@ re-provisioning the sandbox.
     everything after it. A turn that ends the run without dispatching
     its tool calls is kept without them when anything else remains: any
     text or reasoning for most stops, and text alone for a turn cut off
-    at the output limit. Otherwise it is discarded. When the history
+    at the output limit. Reasoning after the first of those tool calls is
+    dropped with them. Otherwise it is discarded. When the history
     ends in a user message (tool results, or verifier feedback), the
     prompt joins that message rather than following it.
     Tool results the previous run had not yet screened, because it
@@ -1114,9 +1115,10 @@ the run with outcome `pause_turn` and a `warning`, as does a paused
 turn with no content, which is reported as `turn_abandoned`; see
 [Paused turns](providers.md#paused-turns).
 
-Within one turn, a provider failure that the harness retries, or a
-request it compacts and resends after a context-window overflow,
-sends a `warning` before the next attempt; any deltas and `tool_call`
+Within one turn, a provider failure that the harness retries, a
+request it compacts and resends after a context-window overflow, or one
+it resends without earlier thinking after the provider rejects that
+thinking, sends a `warning` before the next attempt; any deltas and `tool_call`
 events the failed attempt streamed are not part of the turn. The retry
 keeps the turn's provider and model and sends no second
 `turn_started`.

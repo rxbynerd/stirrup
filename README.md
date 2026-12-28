@@ -51,7 +51,7 @@ ANTHROPIC_API_KEY=... ./stirrup harness --mode execution --prompt "Fix the faili
 OPENAI_KEY=... ./stirrup harness \
   --api-key-ref secret://OPENAI_KEY \
   --provider openai-responses \
-  --model gpt-5.4-nano \
+  --model gpt-6-luna \
   --prompt "Review the last commit for factual inaccuracies"
 
 ```

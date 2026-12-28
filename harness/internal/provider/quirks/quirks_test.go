@@ -562,8 +562,9 @@ func TestAnthropicEffortLevels_PerModelAllowList(t *testing.T) {
 		{"claude-fable-5", full},
 		{"claude-fable-5-1", full},
 		{"claude-haiku-5-5", full},
-		// Unprobed: keeps the send-nothing default.
-		{"claude-mythos-5", []string{}},
+		{"claude-mythos-5", full},
+		{"claude-mythos-5-1", full},
+		{"claude-mythos-5-2", full},
 	}
 	for _, tc := range cases {
 		t.Run(tc.model, func(t *testing.T) {

@@ -331,7 +331,7 @@ reference.
 | Flag | Default | Notes |
 |---|---|---|
 | `--max-tool-parallel` | `0` | Maximum async tool calls dispatched concurrently in a single turn. Range `1`–`16` (hard ceiling enforced by `ValidateRunConfig`); `0` resolves to the library default of `4`. JSON path: `toolDispatch.maxParallel`. |
-| `--escalate-tool-choice` | `false` | Recover from a first-turn no-tool answer on a workspace-dependent task by retrying with provider-native required tool choice (a stronger prompt where the provider does not support forcing). On Anthropic and Gemini the native retry adds a short synthetic user message before forcing a tool, because some models on those APIs reject a request that ends on a model turn. A turn that stops on `refusal` or `model_context_window_exceeded` is not retried. A run continuing a previous run's history (`followUpHistory: "continue"`) counts the tool calls in that history as tool use. Off by default (issue #230). JSON path: `toolChoiceEscalation.enabled`. |
+| `--escalate-tool-choice` | `false` | Recover from a first-turn no-tool answer on a workspace-dependent task by retrying with provider-native required tool choice (a stronger prompt where the provider does not support forcing). On Anthropic and Gemini the native retry adds a short synthetic user message before forcing a tool, because some models on those APIs reject a request that ends on a model turn. A turn that stops on `refusal`, `model_context_window_exceeded` or `schema_enforcement_failed` is not retried. A run continuing a previous run's history (`followUpHistory: "continue"`) counts the tool calls in that history as tool use. Off by default (issue #230). JSON path: `toolChoiceEscalation.enabled`. |
 | `--escalate-tool-choice-max-retries` | `0` | Maximum forced retries per inner-loop run. Range `1`–`3`; `0` resolves to the default of `1`. No effect unless `--escalate-tool-choice` is set. JSON path: `toolChoiceEscalation.maxRetries`. |
 
 ### Provider
@@ -437,7 +437,7 @@ and `openai-responses`), whichever provider the error codes come from:
 
 | Response | Retried |
 |---|---|
-| 429 with `error.code` `insufficient_quota`, `credit_balance_exhausted`, `organization_spend_limit_exceeded`, `project_spend_limit_exceeded`, or `organization_usage_limit_exceeded`, or with `error.type` `insufficient_quota` | No: retrying cannot restore access until the limit is raised |
+| 429 with `error.code` `insufficient_quota`, `credit_balance_exhausted`, `organization_spend_limit_exceeded`, `project_spend_limit_exceeded`, `organization_usage_limit_exceeded`, `api_key_spend_limit_exceeded`, or `billing_not_active`, or with `error.type` `insufficient_quota` | No: retrying cannot restore access until the limit is raised |
 | 429 with any other code (for example `slow_down` or `rate_limit_exceeded`) or none | Yes, honouring `Retry-After` |
 | 503 `server_is_overloaded` | Yes, honouring `Retry-After` |
 | 403, including `misalignment_policy_violation` | No |
@@ -1872,8 +1872,12 @@ tool is dispatched exactly like an eager one.
 
 A native search result is trusted only on a turn that offered the
 native search. On any other turn its references are dropped and load
-nothing, and on a native turn only names that resolve to registered
-deferred tools are kept, at most 256 per result.
+nothing. On a native turn the recorded result keeps each reference to a
+tool on the request, deferred or eager, and to the search tool itself,
+at most 256 per result, because the provider can reject a replayed
+result that differs; only the deferred tools are loaded. Any other name
+is dropped and logged at debug, because the provider rejects a later
+request that carries it.
 
 ### Lifetime of the loaded set
 
@@ -1933,7 +1937,7 @@ sends.
 |---|---|
 | `tools_loaded` event (gRPC and stdio) | One event per search that loaded a tool not already loaded: `source` (`native` or `harness`), the search tool's `name`, its `input`, the `turn`, and the internal IDs in `tools`. See [`integration-guide.md`](integration-guide.md#watching-a-run-live). |
 | `toolsLoaded` on a JSONL turn record, a sub-agent's included | The internal IDs the turn's searches loaded. |
-| `tool_references` in a turn record's `modelOutput` | The internal IDs a native search returned. |
+| `tool_references` in a turn record's `modelOutput` | The tools a native search returned, eager ones included, by internal ID; the provider's search tool, when returned, by its own name. |
 | The `tool_search` tool call's output | The tools a harness search loaded, by the names the model sees. |
 
 The per-turn summary (`TurnTrace.ToolsLoaded`) carries the same list
@@ -1951,7 +1955,8 @@ the turn went to. A harness-search turn
 lists the eager tools, the tools loaded so far, and `tool_search`, and no
 tool carries the flag. A native search appears in the turn's
 `modelOutput` as a `tool_search` block (the search input) and a
-`tool_search_result` block whose `tool_references` lists internal IDs.
+`tool_search_result` block whose `tool_references` lists the tools it
+returned, by internal ID (the search tool itself by its own name).
 A failed search sets `is_error`, with the provider's error code in
 `name` and its message in `content`. The same blocks in a later turn's
 `modelInput.messages` carry the names the model sees (a toolset
@@ -2517,9 +2522,10 @@ signatures) is persisted and replayed exactly as before.
 
 `openai-responses` requests summaries only on an explicit `auto`
 because OpenAI may require organisation verification before it returns
-them on its newest reasoning models, and that requirement has not
-been probed against OpenAI's own API; an unset value sends no
-`reasoning.summary`, which unverified organisations can send. OpenRouter's Responses endpoint
+them on its newest reasoning models; an unset value sends no
+`reasoning.summary`, which unverified organisations can send. OpenAI's
+API accepted `auto` on every model probed on 2026-12-28, though no
+summary text was captured. OpenRouter's Responses endpoint
 accepts the control and streams the summary (see
 [provider quirks](provider-quirks.md#9-open-risks), risk 12).
 
@@ -2542,7 +2548,7 @@ passes `ValidateRunConfig` end-to-end.
 | File | What it demonstrates |
 |---|---|
 | [`examples/runconfig/full.json`](../examples/runconfig/full.json) | Container executor with `runsc` runtime, multi edit strategy, OTel trace emitter, deterministic git, dynamic model router, Cedar destructive-shell backstop over an `allow-all` fallback (the pairing where the forbid is the run's only gate on `run_command` — a `deny-side-effects` fallback would deny every `run_command` on no-match), Granite Guardian guardrail, and one MCP server. The most comprehensive example. |
-| [`examples/runconfig/openai_responses.json`](../examples/runconfig/openai_responses.json) | OpenAI Responses API provider, local executor, multi edit strategy, JSONL trace emitter, static router on `gpt-4.1`. |
+| [`examples/runconfig/openai_responses.json`](../examples/runconfig/openai_responses.json) | OpenAI Responses API provider, local executor, multi edit strategy, JSONL trace emitter, static router on `gpt-6-luna`. |
 | [`examples/runconfig/azure-openai.json`](../examples/runconfig/azure-openai.json) | Azure OpenAI Foundry's Responses endpoint via the `openai-responses` provider, with `apiKeyHeader: "api-key"` and `queryParams: {"api-version": "preview"}`. Switch the header to an empty string to use Entra ID bearer tokens. |
 | [`examples/runconfig/vertex-gemini.json`](../examples/runconfig/vertex-gemini.json) | Vertex AI Gemini on `gemini-2.5-pro`. Auth is GCP IAM via Application Default Credentials by default. |
 | [`examples/runconfig/vertex-gemini-wif.json`](../examples/runconfig/vertex-gemini-wif.json) | Vertex AI Gemini reached from a non-GCP runtime via Workload Identity Federation. Surfaces an EKS-style `aws-irsa` token source. |

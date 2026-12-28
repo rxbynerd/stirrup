@@ -646,6 +646,22 @@ func TestBatchAdapter_marshalRequestBody_OpenAIResponses(t *testing.T) {
 	must.NotContains(raw, "stream", "openai-responses body must not carry stream key (omitempty), got: %s", body)
 }
 
+// TestBatchAdapter_marshalRequestBody_OpenAIResponsesDeveloperMessage pins
+// that a batch request places the system prompt as a streamed one does.
+func TestBatchAdapter_marshalRequestBody_OpenAIResponsesDeveloperMessage(t *testing.T) {
+	must := require.New(t)
+	a := NewBatchAdapter(nil, &fakeBatchClient{}, &types.BatchProviderConfig{Enabled: true}, "openai-responses", types.EndpointProfileOpenAI, "run-test")
+	body, _, err := a.marshalRequestBody(t.Context(), types.StreamParams{
+		Model:     "gpt-6.3-astra",
+		System:    "Be brief.",
+		Messages:  []types.Message{{Role: "user", Content: []types.ContentBlock{{Type: "text", Text: "hi"}}}},
+		MaxTokens: 256,
+	})
+	must.NoError(err)
+	must.NotContains(string(body), `"instructions"`)
+	must.Contains(string(body), `"input":[{"type":"message","role":"developer","content":[{"type":"input_text","text":"Be brief."}]}`)
+}
+
 // TestBatchAdapter_marshalRequestBody_OpenAIResponsesReasoningParity pins
 // that a batch request carries the same quirk-driven fields as a streamed
 // one: the encrypted-reasoning include, strict tools, and verbatim replay

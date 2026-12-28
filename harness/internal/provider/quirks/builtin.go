@@ -36,16 +36,26 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-compatible",
 			ModelMatch:   "gpt-6*",
-			Description:  "OpenAI gpt-6 family: omit sampling params, strict tools, reasoning_effort low..max; tools require openai-responses",
-			LastVerified: Date("2026-09-29"),
+			Description:  "OpenAI gpt-6 family: omit sampling params, strict tools, reasoning_effort low..xhigh (max is a 400 on Chat Completions); tools require openai-responses (probed on gpt-6-astra, gpt-6-luna and the 6.1 to 6.3 models)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				applyOpenAIReasoningClass(q)
 				q.BehaviourFlags.OpenAI.StrictMode = true
 				q.BehaviourFlags.OpenAI.ToolsRequireResponses = true
-				q.BehaviourFlags.OpenAI.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
+				q.BehaviourFlags.OpenAI.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh"}
 			},
 		},
-		// The */... globs repeat the three rules above for one level of
+		{
+			ProviderType: "openai-compatible",
+			ModelMatch:   "gpt-5.6*",
+			Endpoint:     "openai",
+			Description:  "OpenAI gpt-5.6 family: Chat Completions rejects every request with tools, so tools require openai-responses (probed on gpt-5.6-sol and gpt-5.6-luna)",
+			LastVerified: Date("2026-12-28"),
+			Apply: func(q *ProviderQuirks) {
+				q.BehaviourFlags.OpenAI.ToolsRequireResponses = true
+			},
+		},
+		// The */... globs repeat the o-series and gpt-5 rules for one level of
 		// vendor prefix, the form gateways such as OpenRouter serve.
 		// path.Match's `*` does not cross `/`, so the bare globs cannot
 		// match a prefixed id and a gateway-served reasoning model would
@@ -67,8 +77,20 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-compatible",
 			ModelMatch:   "*/gpt-6*",
-			Description:  "OpenAI gpt-6 family via gateway prefix: omit sampling params, reasoning_effort low..max (OpenRouter Chat Completions accepted low and high with tools and max without, probed 2026-10-29, with no reasoning tokens reported at any level; medium and xhigh documented first-party only)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "OpenAI gpt-6 family via gateway prefix: omit sampling params, reasoning_effort low..max (OpenRouter Chat Completions accepted, with tools, low and high on 2026-10-29 on openai/gpt-6.1-sol and openai/gpt-6-luna, and low, xhigh and max on 2026-12-28 on openai/gpt-6.3-astra and openai/gpt-6.2-sol; medium documented)",
+			LastVerified: Date("2026-12-28"),
+			Apply: func(q *ProviderQuirks) {
+				applyOpenAIReasoningClass(q)
+				q.BehaviourFlags.OpenAI.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
+			},
+		},
+		// [alst] is the astra, luna, sol and terra aliases; gpt-mini-latest
+		// stays unmatched.
+		{
+			ProviderType: "openai-compatible",
+			ModelMatch:   "~openai/gpt-[alst]*-latest",
+			Description:  "OpenAI gpt-6 family via OpenRouter latest aliases: omit sampling params, reasoning_effort low..max (low, xhigh and max accepted with tools, probed on the astra, sol, terra and luna aliases; medium and high inferred)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				applyOpenAIReasoningClass(q)
 				q.BehaviourFlags.OpenAI.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
@@ -214,6 +236,21 @@ func BuiltinRules() []Rule {
 			LastVerified: Date("2026-05-24"),
 			Apply: func(q *ProviderQuirks) {
 
+				q.ToolChoice = ToolChoiceCapability{
+					Supported: true,
+					Auto:      true,
+					Required:  true,
+					None:      true,
+					NamedTool: true,
+				}
+			},
+		},
+		{
+			ProviderType: "openai-responses",
+			ModelMatch:   "*",
+			Description:  "OpenAI Responses: native tool_choice (auto/required/none/function); a history ending on an assistant message is accepted (probed: required and named on gpt-4.1 through gpt-6.3-astra, none on gpt-5.4 through gpt-6.3-astra)",
+			LastVerified: Date("2026-12-28"),
+			Apply: func(q *ProviderQuirks) {
 				q.ToolChoice = ToolChoiceCapability{
 					Supported: true,
 					Auto:      true,
@@ -385,8 +422,8 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-5*",
-			Description:  "OpenAI Responses gpt-5 family: strict tools, request encrypted reasoning, replay output items, omit sampling params (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "OpenAI Responses gpt-5 family: strict tools, request encrypted reasoning, replay output items, omit sampling params (strict and include probed on gpt-5.4 to gpt-5.6, replay on gpt-5.6-sol; temperature is a 400 on gpt-5.5 and gpt-5.6, and its omission is conservative on gpt-5.4, which accepts it; earlier gpt-5 ids documented)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				q.BehaviourFlags.OpenAI.StrictMode = true
 				q.BehaviourFlags.OpenAIResponses.IncludeEncryptedReasoning = true
@@ -397,8 +434,8 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "*",
-			Description:  "OpenAI Responses: prompt_cache_key from the loop's conversation cache key (documented, not probed)",
-			LastVerified: Date("2026-09-30"),
+			Description:  "OpenAI Responses: prompt_cache_key from the loop's conversation cache key (probed on gpt-5.4 through gpt-6.3-astra)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				q.BehaviourFlags.OpenAIResponses.PromptCacheKey = true
 			},
@@ -408,8 +445,8 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-5.4*",
-			Description:  "OpenAI Responses gpt-5.4: reasoning.effort low..xhigh (documented, not probed)",
-			LastVerified: Date("2026-09-30"),
+			Description:  "OpenAI Responses gpt-5.4: reasoning.effort low..xhigh (probed on gpt-5.4, gpt-5.4-mini and gpt-5.4-nano; max is a 400)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				q.BehaviourFlags.OpenAIResponses.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh"}
 			},
@@ -417,8 +454,8 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-5.5*",
-			Description:  "OpenAI Responses gpt-5.5: reasoning.effort low..xhigh (documented, not probed); omit sampling params (inferred)",
-			LastVerified: Date("2026-09-30"),
+			Description:  "OpenAI Responses gpt-5.5: reasoning.effort low..xhigh; omit sampling params (probed on gpt-5.5)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				q.BehaviourFlags.OpenAIResponses.OmitSamplingParams = true
 				q.BehaviourFlags.OpenAIResponses.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh"}
@@ -427,8 +464,8 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-5.6*",
-			Description:  "OpenAI Responses gpt-5.6 family: reasoning.effort low..max (documented, not probed); omit sampling params (inferred)",
-			LastVerified: Date("2026-09-30"),
+			Description:  "OpenAI Responses gpt-5.6 family: reasoning.effort low..max; omit sampling params (probed on gpt-5.6-sol and gpt-5.6-luna)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				q.BehaviourFlags.OpenAIResponses.OmitSamplingParams = true
 				q.BehaviourFlags.OpenAIResponses.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
@@ -448,14 +485,24 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-6*",
-			Description:  "OpenAI Responses gpt-6 family: gpt-5 reasoning rules plus omit sampling params, reasoning.effort low..max (documented, not probed)",
-			LastVerified: Date("2026-09-30"),
+			Description:  "OpenAI Responses gpt-6 family: gpt-5 reasoning rules plus omit sampling params, reasoning.effort low..max (probed on gpt-6-astra, gpt-6-luna and the 6.1 to 6.3 models)",
+			LastVerified: Date("2026-12-28"),
 			Apply: func(q *ProviderQuirks) {
 				q.BehaviourFlags.OpenAI.StrictMode = true
 				q.BehaviourFlags.OpenAIResponses.IncludeEncryptedReasoning = true
 				q.BehaviourFlags.OpenAIResponses.ReplayOutputItems = true
 				q.BehaviourFlags.OpenAIResponses.OmitSamplingParams = true
 				q.BehaviourFlags.OpenAIResponses.ReasoningEffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
+			},
+		},
+
+		{
+			ProviderType: "openai-responses",
+			ModelMatch:   "gpt-6.[2-9]*",
+			Description:  "OpenAI Responses gpt-6.2 and later 6.x: system prompt as a developer input message, because instructions follow the input and are never cached (probed on gpt-6.2-sol and gpt-6.3-astra)",
+			LastVerified: Date("2026-12-28"),
+			Apply: func(q *ProviderQuirks) {
+				q.BehaviourFlags.OpenAIResponses.SystemAsDeveloperMessage = true
 			},
 		},
 
@@ -506,22 +553,22 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-sonnet-5*",
-			Description:  "Anthropic Claude Sonnet 5 / 5.5: omit sampling params (400 on non-default temperature/top_p); output_config.effort low..max",
-			LastVerified: Date("2026-09-29"),
+			Description:  "Anthropic Claude Sonnet 5.x: omit sampling params (400 on non-default temperature/top_p); output_config.effort low..max (probed on claude-sonnet-5, 5.5 and 5.6)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyAnthropicAdaptiveClass,
 		},
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-opus-5*",
-			Description:  "Anthropic Claude Opus 5 / 5.5: omit sampling params (400 on non-default temperature/top_p); output_config.effort low..max",
-			LastVerified: Date("2026-09-29"),
+			Description:  "Anthropic Claude Opus 5.x: omit sampling params (400 on non-default temperature/top_p); output_config.effort low..max (probed on claude-opus-5, 5.5 and 5.6)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyAnthropicAdaptiveClass,
 		},
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-fable-5*",
-			Description:  "Anthropic Claude Fable 5 / 5.1: omit sampling params (400 on non-default temperature/top_p); output_config.effort low..max",
-			LastVerified: Date("2026-09-29"),
+			Description:  "Anthropic Claude Fable 5.x: omit sampling params (400 on non-default temperature/top_p); output_config.effort low..max (probed on claude-fable-5, 5.1 and 5.2)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyAnthropicAdaptiveClass,
 		},
 		{
@@ -534,41 +581,56 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-mythos-5*",
-			Description:  "Anthropic Claude Mythos 5: omit sampling params (same API surface as Fable 5; 400 on non-default temperature/top_p/top_k)",
-			LastVerified: Date("2026-07-01"),
-			Apply:        applyAnthropicNoSamplingParamsClass,
+			Description:  "Anthropic Claude Mythos 5.x: omit sampling params (400 on non-default temperature/top_p/top_k); output_config.effort low..max (documented, not probed)",
+			LastVerified: Date("2026-12-28"),
+			Apply:        applyAnthropicAdaptiveClass,
 		},
 
-		// Forced tool choice ("any" / "tool") is a 400 from this generation
-		// on; auto and disable_parallel_tool_use still work, and the loop's
-		// missed-tool escalation falls back to a prompt nudge when Required
-		// is unadvertised.
+		// Forced tool choice ("any" / "tool") is a 400 from Sonnet and Opus 5.5
+		// and Fable and Mythos 5.1 on; auto and disable_parallel_tool_use still
+		// work, and the loop's missed-tool escalation falls back to a prompt
+		// nudge when Required is unadvertised. The Fable and Mythos globs end
+		// the minor version at one digit, so a dated 5.0 id does not match.
 		{
 			ProviderType: "anthropic",
-			ModelMatch:   "claude-sonnet-5-5*",
-			Description:  "Anthropic Claude Sonnet 5.5: tool_choice auto only (any/tool are a 400)",
-			LastVerified: Date("2026-09-29"),
+			ModelMatch:   "claude-sonnet-5-[5-9]*",
+			Description:  "Anthropic Claude Sonnet 5.5 and later 5.x: tool_choice auto only (any/tool are a 400; probed on claude-sonnet-5-5 and claude-sonnet-5-6, inferred for later 5.x)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyAnthropicAutoToolChoiceOnly,
 		},
 		{
 			ProviderType: "anthropic",
-			ModelMatch:   "claude-opus-5-5*",
-			Description:  "Anthropic Claude Opus 5.5: tool_choice auto only (any/tool are a 400)",
-			LastVerified: Date("2026-09-29"),
+			ModelMatch:   "claude-opus-5-[5-9]*",
+			Description:  "Anthropic Claude Opus 5.5 and later 5.x: tool_choice auto only (any/tool are a 400; probed on claude-opus-5-5 and claude-opus-5-6, inferred for later 5.x)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyAnthropicAutoToolChoiceOnly,
 		},
 		{
 			ProviderType: "anthropic",
-			ModelMatch:   "claude-fable-5-1*",
-			Description:  "Anthropic Claude Fable 5.1: tool_choice auto only (any/tool are a 400)",
-			LastVerified: Date("2026-09-29"),
+			ModelMatch:   "claude-fable-5-[1-9]",
+			Description:  "Anthropic Claude Fable 5.1 and later 5.x: tool_choice auto only (any/tool are a 400; probed on claude-fable-5-1 and claude-fable-5-2, inferred for later 5.x)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyAnthropicAutoToolChoiceOnly,
 		},
 		{
 			ProviderType: "anthropic",
-			ModelMatch:   "claude-mythos-5-1*",
-			Description:  "Anthropic Claude Mythos 5.1: tool_choice auto only (same API surface as Fable 5.1; any/tool are a 400)",
-			LastVerified: Date("2026-09-29"),
+			ModelMatch:   "claude-fable-5-[1-9][^0-9]*",
+			Description:  "Anthropic Claude Fable 5.1 and later 5.x: tool_choice auto only (any/tool are a 400; probed on claude-fable-5-1 and claude-fable-5-2, inferred for later 5.x)",
+			LastVerified: Date("2026-12-28"),
+			Apply:        applyAnthropicAutoToolChoiceOnly,
+		},
+		{
+			ProviderType: "anthropic",
+			ModelMatch:   "claude-mythos-5-[1-9]",
+			Description:  "Anthropic Claude Mythos 5.1 and later 5.x: tool_choice auto only (any/tool are a 400; documented for Mythos 5.1 and 5.2, inferred for later 5.x)",
+			LastVerified: Date("2026-12-28"),
+			Apply:        applyAnthropicAutoToolChoiceOnly,
+		},
+		{
+			ProviderType: "anthropic",
+			ModelMatch:   "claude-mythos-5-[1-9][^0-9]*",
+			Description:  "Anthropic Claude Mythos 5.1 and later 5.x: tool_choice auto only (any/tool are a 400; documented for Mythos 5.1 and 5.2, inferred for later 5.x)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyAnthropicAutoToolChoiceOnly,
 		},
 
@@ -680,15 +742,15 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-opus-5*",
-			Description:  "Anthropic Claude Opus 5 / 5.5: structured outputs via output_config.format json_schema (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "Anthropic Claude Opus 5.x: structured outputs via output_config.format json_schema (probed on claude-opus-5-6 beside effort, inferred for the rest)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-sonnet-5*",
-			Description:  "Anthropic Claude Sonnet 5 / 5.5: structured outputs via output_config.format json_schema (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "Anthropic Claude Sonnet 5.x: structured outputs via output_config.format json_schema (probed on claude-sonnet-5-6 beside effort, inferred for the rest)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 		{
@@ -701,29 +763,29 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-fable-5*",
-			Description:  "Anthropic Claude Fable 5 / 5.1: structured outputs via output_config.format json_schema (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "Anthropic Claude Fable 5.x: structured outputs via output_config.format json_schema (probed on claude-fable-5-2 beside effort, inferred for the rest)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-mythos-5*",
-			Description:  "Anthropic Claude Mythos 5 / 5.1: structured outputs via output_config.format json_schema (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "Anthropic Claude Mythos 5.x: structured outputs via output_config.format json_schema (documented, not probed)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 		{
 			ProviderType: "openai-compatible",
 			ModelMatch:   "gpt-5*",
-			Description:  "OpenAI gpt-5 family: structured outputs via response_format json_schema strict (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "OpenAI gpt-5 family: structured outputs via response_format json_schema strict (probed on gpt-5.4 to gpt-5.6; earlier gpt-5 ids documented)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 		{
 			ProviderType: "openai-compatible",
 			ModelMatch:   "gpt-6*",
-			Description:  "OpenAI gpt-6 family: structured outputs via response_format json_schema strict (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "OpenAI gpt-6 family: structured outputs via response_format json_schema strict (probed on gpt-6-astra, gpt-6-luna and the 6.1 to 6.3 models)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 		{
@@ -741,17 +803,24 @@ func BuiltinRules() []Rule {
 			Apply:        applyOutputSchema,
 		},
 		{
+			ProviderType: "openai-compatible",
+			ModelMatch:   "~openai/gpt-[alst]*-latest",
+			Description:  "OpenAI gpt-6 family via OpenRouter latest aliases: structured outputs via response_format json_schema strict; enforcement depends on the gateway (inferred from the served gpt-6 ids)",
+			LastVerified: Date("2026-12-28"),
+			Apply:        applyOutputSchema,
+		},
+		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-5*",
-			Description:  "OpenAI Responses gpt-5 family: structured outputs via text.format json_schema strict (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "OpenAI Responses gpt-5 family: structured outputs via text.format json_schema strict (probed on gpt-5.4 to gpt-5.6; earlier gpt-5 ids documented)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 		{
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-6*",
-			Description:  "OpenAI Responses gpt-6 family: structured outputs via text.format json_schema strict (documented, not probed)",
-			LastVerified: Date("2026-10-29"),
+			Description:  "OpenAI Responses gpt-6 family: structured outputs via text.format json_schema strict (probed on gpt-6-astra, gpt-6-luna and the 6.1 to 6.3 models)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyOutputSchema,
 		},
 
@@ -784,15 +853,15 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-opus-5*",
-			Description:  "Anthropic Claude Opus 5 / 5.5: native BM25 tool search with defer_loading (probed on claude-opus-5-5, first turn only)",
-			LastVerified: Date("2026-10-26"),
+			Description:  "Anthropic Claude Opus 5.x: native BM25 tool search with defer_loading (probed on claude-opus-5-5, first turn only, and claude-opus-5-6, first turn and replay)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyToolSearch("bm25"),
 		},
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-sonnet-5*",
-			Description:  "Anthropic Claude Sonnet 5 / 5.5: native BM25 tool search with defer_loading (probed on claude-sonnet-5-5: first turn, unanswered-call resend (no paused turn produced), trimmed history)",
-			LastVerified: Date("2026-10-26"),
+			Description:  "Anthropic Claude Sonnet 5.x: native BM25 tool search with defer_loading (probed on claude-sonnet-5-5: first turn, unanswered-call resend (no paused turn produced), trimmed history; claude-sonnet-5-6: first turn and replay)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyToolSearch("bm25"),
 		},
 		{
@@ -805,15 +874,15 @@ func BuiltinRules() []Rule {
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-fable-5*",
-			Description:  "Anthropic Claude Fable 5 / 5.1: native BM25 tool search with defer_loading (probed on claude-fable-5-1, first turn only)",
-			LastVerified: Date("2026-10-26"),
+			Description:  "Anthropic Claude Fable 5.x: native BM25 tool search with defer_loading (probed on claude-fable-5-1, first turn only, and claude-fable-5-2, first turn and replay)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyToolSearch("bm25"),
 		},
 		{
 			ProviderType: "anthropic",
 			ModelMatch:   "claude-mythos-5*",
-			Description:  "Anthropic Claude Mythos 5 / 5.1: native BM25 tool search with defer_loading (documented, not probed)",
-			LastVerified: Date("2026-10-20"),
+			Description:  "Anthropic Claude Mythos 5.x: native BM25 tool search with defer_loading (documented, not probed)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyToolSearch("bm25"),
 		},
 		{
@@ -828,8 +897,8 @@ func BuiltinRules() []Rule {
 			ProviderType: "openai-responses",
 			ModelMatch:   "gpt-6*",
 			Endpoint:     "openai",
-			Description:  "OpenAI Responses gpt-6 family: hosted tool_search with defer_loading (probed on gpt-6-luna and gpt-6-astra, first turn only)",
-			LastVerified: Date("2026-10-26"),
+			Description:  "OpenAI Responses gpt-6 family: hosted tool_search with defer_loading (probed on gpt-6-luna, gpt-6.1-terra and gpt-6.2 and 6.3 models: first turn and verbatim replay; gpt-6-astra first turn only)",
+			LastVerified: Date("2026-12-28"),
 			Apply:        applyToolSearch("hosted"),
 		},
 	}

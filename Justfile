@@ -187,12 +187,14 @@ int-test-bedrock: build
         --prompt "Reply with the single word 'ok' and nothing else."
     jq -e 'select(.kind == "run_finished") | .trace.outcome == "success"' /tmp/stirrup-int-test-bedrock.jsonl
 
+# The run offers tools, which first-party gpt-5.6 and later models reject on
+# Chat Completions.
 int-test-openai-chat: build
     op run --env-file .env.int-test -- \
     ./stirrup harness \
         --provider openai-compatible \
         --api-key-ref secret://OPENAI_API_KEY \
-        --model gpt-4o-mini \
+        --model gpt-5.4-mini \
         --max-turns 2 \
         --trace /tmp/stirrup-int-test-openai-chat.jsonl \
         --prompt "Reply with the single word 'ok' and nothing else."
@@ -203,7 +205,7 @@ int-test-openai-responses: build
     ./stirrup harness \
         --provider openai-responses \
         --api-key-ref secret://OPENAI_API_KEY \
-        --model gpt-4o-mini \
+        --model gpt-6-luna \
         --max-turns 2 \
         --trace /tmp/stirrup-int-test-openai-responses.jsonl \
         --prompt "Reply with the single word 'ok' and nothing else."

@@ -269,6 +269,12 @@ type OpenAIResponsesBehaviourFlags struct {
 	// only: a non-reasoning model may reject the include value.
 	IncludeEncryptedReasoning bool `json:"includeEncryptedReasoning"`
 
+	// SystemAsDeveloperMessage, when true, sends the system prompt as a
+	// developer message at the head of `input` in place of the top-level
+	// `instructions`. For models that place instructions after the input,
+	// which keeps them out of the prompt cache.
+	SystemAsDeveloperMessage bool `json:"systemAsDeveloperMessage"`
+
 	// ReplayOutputItems, when true, replays a prior turn's captured output
 	// items verbatim (ids, status, phase, encrypted reasoning) instead of
 	// reconstructing them. Reasoning families only: replay is documented for

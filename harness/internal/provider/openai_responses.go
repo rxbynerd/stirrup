@@ -121,7 +121,11 @@ type responsesRequest struct {
 	Instructions string           `json:"-"`
 	Input        []responsesInput `json:"-"`
 	Tools        []responsesTool  `json:"-"`
-	MaxTokens    int              `json:"-"`
+	// ToolChoice is the wire value for tool_choice: "required", "none" or a
+	// responsesNamedToolChoice. Nil omits the key, which the API reads as
+	// auto.
+	ToolChoice any `json:"-"`
+	MaxTokens  int `json:"-"`
 	// Temperature is *float64: nil omits the key entirely (the Responses API
 	// rejects "temperature" outright on reasoning models). A non-nil pointer
 	// transmits the value verbatim, including an explicit 0.0.
@@ -171,16 +175,18 @@ type responsesRequest struct {
 
 // MarshalJSON projects the canonical responsesRequest into the Responses
 // wire body the resolved quirks selected. Keys are emitted in a fixed
-// order — model, instructions, input, tools, <token key>, temperature,
-// stream, store, include, parallel_tool_calls, reasoning, text,
+// order — model, instructions, input, tools, tool_choice, <token key>,
+// temperature, stream, store, include, parallel_tool_calls, reasoning, text,
 // prompt_cache_key — and the token-budget key and store value come from
 // the resolved behaviour flags rather than static struct tags.
 //
 // Projection rules:
 //   - "model" — always.
-//   - "instructions" — omitted when empty (system prompt absent).
+//   - "instructions" — omitted when empty (no system prompt, or one sent
+//     as a developer message in "input").
 //   - "input" — always (even an empty array).
 //   - "tools" — omitted when empty.
+//   - "tool_choice" — omitted when nil.
 //   - the token-budget field uses the key selected by TokenField
 //     ("max_output_tokens"); omitted when zero, matching the prior
 //     omitempty tag.
@@ -244,6 +250,13 @@ func (r responsesRequest) MarshalJSON() ([]byte, error) {
 	if len(r.Tools) > 0 {
 		first = writeKey(first, "tools")
 		if err := writeRaw(r.Tools); err != nil {
+			return nil, err
+		}
+	}
+
+	if r.ToolChoice != nil {
+		first = writeKey(first, "tool_choice")
+		if err := writeRaw(r.ToolChoice); err != nil {
 			return nil, err
 		}
 	}
@@ -350,6 +363,18 @@ func (r *responsesRequest) UnmarshalJSON(data []byte) error {
 			return fmt.Errorf("responsesRequest.tools: %w", err)
 		}
 	}
+	if v, ok := raw["tool_choice"]; ok {
+		var mode string
+		if err := json.Unmarshal(v, &mode); err == nil {
+			r.ToolChoice = mode
+		} else {
+			var named responsesNamedToolChoice
+			if err := json.Unmarshal(v, &named); err != nil {
+				return fmt.Errorf("responsesRequest.tool_choice: %w", err)
+			}
+			r.ToolChoice = named
+		}
+	}
 	if v, ok := raw["max_output_tokens"]; ok {
 		if err := json.Unmarshal(v, &r.MaxTokens); err != nil {
 			return fmt.Errorf("responsesRequest.max_output_tokens: %w", err)
@@ -415,6 +440,43 @@ func (r *responsesRequest) UnmarshalJSON(data []byte) error {
 		if err := json.Unmarshal(v, &r.PromptCacheKey); err != nil {
 			return fmt.Errorf("responsesRequest.prompt_cache_key: %w", err)
 		}
+	}
+	return nil
+}
+
+// responsesNamedToolChoice is the object form of tool_choice that forces one
+// function. Unlike Chat Completions, the name is not nested under "function".
+type responsesNamedToolChoice struct {
+	Type string `json:"type"`
+	Name string `json:"name"`
+}
+
+// responsesToolChoiceFromParams projects StreamParams.ToolChoice onto the
+// tool_choice wire value, gated on the resolved capability. It returns nil for
+// auto, for an unsupported mode, and for a named choice whose tool name is
+// empty or fails ValidateToolChoiceName.
+func responsesToolChoiceFromParams(params types.StreamParams, capability quirks.ToolChoiceCapability) any {
+	if !capability.Supported {
+		return nil
+	}
+	switch params.ToolChoice {
+	case types.ToolChoiceRequired:
+		if capability.Required {
+			return "required"
+		}
+	case types.ToolChoiceNone:
+		if capability.None {
+			return "none"
+		}
+	case types.ToolChoiceTool:
+		if !capability.NamedTool || params.ToolChoiceName == "" {
+			return nil
+		}
+		if err := types.ValidateToolChoiceName(params.ToolChoiceName); err != nil {
+			warnInvalidToolChoiceName("openai-responses", params.Model, len(params.ToolChoiceName))
+			return nil
+		}
+		return responsesNamedToolChoice{Type: "function", Name: params.ToolChoiceName}
 	}
 	return nil
 }
@@ -680,7 +742,7 @@ type responsesFunctionCallOutputInputWire struct {
 }
 
 // responsesContentBlock is one part inside a message item.
-// OpenAI uses "input_text" for user/system messages and "output_text" for
+// OpenAI uses "input_text" for user/developer messages and "output_text" for
 // assistant messages — the asymmetry is part of their wire format.
 //
 // Text deliberately lacks omitempty: the Responses API requires the "text"
@@ -836,6 +898,9 @@ type responsesResponse struct {
 	} `json:"incomplete_details,omitempty"`
 	Output []responsesOutputItem `json:"output,omitempty"`
 	Usage  *responsesUsage       `json:"usage,omitempty"`
+	// InputTransformations lists the changes the API made to the request's
+	// input. It is only logged, so it stays raw and cannot fail the turn.
+	InputTransformations json.RawMessage `json:"input_transformations,omitempty"`
 
 	// RawOutput holds each output item as received, for replay capture.
 	RawOutput []json.RawMessage `json:"-"`
@@ -1232,12 +1297,77 @@ func (c *responsesReplayCapture) disable(ctx context.Context, reason string, att
 	c.logger.Log(ctx, level, "openai-responses output replay disabled for turn; it will be reconstructed", args...)
 }
 
+// --- Input transformations ---
+
+// maxResponsesTransformationsBytes bounds the input_transformations array
+// decoded for logging.
+const maxResponsesTransformationsBytes = 1 << 20
+
+// responsesRemovalReasonOther counts a removal reason outside
+// responsesRemovalReasons.
+const responsesRemovalReasonOther = "other"
+
+// responsesRemovalReasons is the closed set of removal reasons logged by name.
+var responsesRemovalReasons = []string{
+	"prefix_mismatch",
+	"model_mismatch",
+	"end_user_mismatch",
+	"organization_mismatch",
+	"turn_boundary",
+}
+
+// logResponsesInputRemovals logs one record counting, by reason, the input
+// items the API removed from the request. Item ids are never decoded, and
+// reasons are logged only from the closed set, so no server-chosen string
+// reaches the log.
+func logResponsesInputRemovals(ctx context.Context, logger *slog.Logger, model string, raw json.RawMessage) {
+	if len(raw) == 0 {
+		return
+	}
+	var entries []struct {
+		Action json.RawMessage `json:"action"`
+		Reason json.RawMessage `json:"reason"`
+	}
+	if len(raw) > maxResponsesTransformationsBytes || json.Unmarshal(raw, &entries) != nil {
+		logger.DebugContext(ctx, "openai-responses input_transformations not counted",
+			slog.String("provider.type", "openai-responses"),
+			slog.String("provider.model", model),
+			slog.Int("input_transformations_len", len(raw)),
+		)
+		return
+	}
+	counts := make(map[string]int)
+	for _, e := range entries {
+		if jsonStringField(e.Action) != "removed" {
+			continue
+		}
+		reason := jsonStringField(e.Reason)
+		if !slices.Contains(responsesRemovalReasons, reason) {
+			reason = responsesRemovalReasonOther
+		}
+		counts[reason]++
+	}
+	if len(counts) == 0 {
+		return
+	}
+	var removed []any
+	for _, reason := range slices.Concat(responsesRemovalReasons, []string{responsesRemovalReasonOther}) {
+		if n := counts[reason]; n > 0 {
+			removed = append(removed, slog.Int(reason, n))
+		}
+	}
+	logger.InfoContext(ctx, "openai-responses removed input items",
+		slog.String("provider.type", "openai-responses"),
+		slog.String("provider.model", model),
+		slog.Group("removed", removed...),
+	)
+}
+
 // --- Message translation ---
 
 // translateMessagesResponses converts stirrup's []types.Message format into
-// the Responses API's typed input[] array. The system prompt is NOT placed
-// in input[] — it goes into the top-level "instructions" field, which is
-// returned separately.
+// the Responses API's typed input[] array. The system prompt is not part of
+// it; buildResponsesRequest places that.
 //
 // Tool calls and tool results become standalone function_call /
 // function_call_output items (rather than being attached to the assistant
@@ -1347,6 +1477,16 @@ func translateMessagesResponses(messages []types.Message, replayOrigin string, s
 	return out
 }
 
+// responsesDeveloperMessage is the input item that carries the system prompt
+// when it is not sent as top-level instructions.
+func responsesDeveloperMessage(text string) responsesInput {
+	return responsesInput{
+		Type:    "message",
+		Role:    "developer",
+		Content: []responsesContentBlock{{Type: "input_text", Text: text}},
+	}
+}
+
 // responsesToolSearch is a request's hosted tool search as message
 // translation needs it.
 type responsesToolSearch struct {
@@ -1381,9 +1521,10 @@ func newResponsesToolSearch(tools []responsesTool) *responsesToolSearch {
 }
 
 // loaded returns the entries a rebuilt tool_search_output carries for
-// names: each definition flagged defer_loading, with namespace members
-// grouped under their namespace where the namespace first appears. It
-// returns false when a name has no definition in the request.
+// names: each deferred definition, with namespace members grouped under
+// their namespace where the namespace first appears. A name the request
+// sends as an eager function has no entry. It returns false when a name
+// has no definition in the request.
 func (s *responsesToolSearch) loaded(names []string) ([]responsesTool, bool) {
 	out := make([]responsesTool, 0, len(names))
 	groupIndex := make(map[string]int)
@@ -1392,8 +1533,9 @@ func (s *responsesToolSearch) loaded(names []string) ([]responsesTool, bool) {
 		if !ok {
 			return nil, false
 		}
-		truthy := true
-		def.DeferLoading = &truthy
+		if def.DeferLoading == nil || !*def.DeferLoading {
+			continue
+		}
 		group, member := s.namespaces[name]
 		if !member {
 			out = append(out, def)
@@ -1723,11 +1865,18 @@ func buildResponsesRequest(params types.StreamParams, q quirks.ProviderQuirks, s
 	if q.BehaviourFlags.OpenAIResponses.PromptCacheKey {
 		cacheKey = params.CacheKey
 	}
+	instructions := params.System
+	input := translateMessagesResponses(params.Messages, replayOrigin, search, nulls)
+	if q.BehaviourFlags.OpenAIResponses.SystemAsDeveloperMessage && instructions != "" {
+		input = append([]responsesInput{responsesDeveloperMessage(instructions)}, input...)
+		instructions = ""
+	}
 	return responsesRequest{
 		Model:             params.Model,
-		Instructions:      params.System,
-		Input:             translateMessagesResponses(params.Messages, replayOrigin, search, nulls),
+		Instructions:      instructions,
+		Input:             input,
 		Tools:             tools,
+		ToolChoice:        responsesToolChoiceFromParams(params, q.ToolChoice),
 		strictFallbacks:   fallbacks,
 		strictNulls:       nulls,
 		MaxTokens:         params.MaxTokens,
@@ -1785,12 +1934,11 @@ func (o *OpenAIResponsesAdapter) Stream(ctx context.Context, params types.Stream
 		slog.Any("rules", ruleDescriptions(appliedRules)),
 	)
 
-	// The Responses request body carries no tool_choice field, so a
-	// non-auto ToolChoice requested against this adapter is silently
-	// downgraded to auto. Warn once per Stream call so the downgrade is
-	// observable. Only the static mode integer and the adapter / model
-	// identifiers are logged — never message content or any secret-derived
-	// value.
+	// A model with no advertised tool-choice support gets no tool_choice
+	// field, so a non-auto ToolChoice is downgraded to auto. Warn once per
+	// Stream call so the downgrade is observable. Only the static mode
+	// integer and the adapter / model identifiers are logged, never message
+	// content or any secret-derived value.
 	if params.ToolChoice != types.ToolChoiceAuto && !q.ToolChoice.Supported {
 		logger.WarnContext(ctx, "openai-responses tool-choice downgraded to auto: adapter does not support tool-choice",
 			slog.String("provider.type", "openai-responses"),
@@ -2459,6 +2607,7 @@ func (o *OpenAIResponsesAdapter) dispatchEvent(ctx context.Context, name, data s
 		if payload.Response.Usage != nil {
 			payload.Response.Usage.applyTo(&ev)
 		}
+		logResponsesInputRemovals(ctx, replay.logger, replay.model, payload.Response.InputTransformations)
 		emit(ev)
 		// Terminal event: signal caller to stop reading regardless of
 		// whether the consumer accepted the message_complete event.
@@ -2496,6 +2645,7 @@ func (o *OpenAIResponsesAdapter) dispatchEvent(ctx context.Context, name, data s
 		if payload.Response.Usage != nil {
 			payload.Response.Usage.applyTo(&ev)
 		}
+		logResponsesInputRemovals(ctx, replay.logger, replay.model, payload.Response.InputTransformations)
 		emit(ev)
 		return false
 

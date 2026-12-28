@@ -42,9 +42,23 @@ quirks](#per-model-wire-shape-quirks) below.
 `RunConfig.reasoningEffort` maps to `output_config.effort` for the
 Claude models whose accepted levels have been probed (Opus 4.5 onward,
 Sonnet 4.6 onward, Fable 5 onward); other Claude models receive no
-effort field. Sonnet 5.5, Opus 5.5 and Fable 5.1 reject forced tool
-choice, so the harness never sends `tool_choice` `any` or `tool` to
-them.
+effort field. Sonnet and Opus from 5.5 on, and Fable and Mythos from 5.1
+on, reject forced tool choice, so the harness never sends `tool_choice`
+`any` or `tool` to them.
+
+**Current models.** The recommended ids are `claude-opus-5-6`,
+`claude-sonnet-5-6`, `claude-haiku-5-5` and `claude-fable-5-2`.
+`claude-mythos-5-2` is available only to organisations Anthropic has
+verified.
+
+- **Data retention.** `claude-opus-5-6`, `claude-fable-5-2` and
+  `claude-mythos-5-2` require 30-day data retention on the organisation
+  or workspace. Without it the API answers 400, or 404 for Mythos
+  (documented, 2026-12-28).
+- **Default effort.** `claude-opus-5-6`, `claude-sonnet-5-6` and
+  `claude-haiku-5-5` default to `medium` (documented, 2026-12-28).
+  `claude-sonnet-5-5` defaults to `high`, so set
+  `--reasoning-effort high` to keep that depth on `claude-sonnet-5-6`.
 
 ### Thinking-block replay
 
@@ -74,7 +88,9 @@ reasoning text as it arrives, which the loop sends to the control
 plane as `thinking_delta` events after its secret carry (see
 [Control-stream scrubbing](security.md#control-stream-scrubbing)); the complete block remains the only
 thing persisted. A block whose reasoning text is empty, the
-`claude-sonnet-5-5` default, produces no `thinking_delta`. See
+default from Opus 4.7 and Sonnet 5 on, produces no `thinking_delta`: the
+adapter does not send `thinking.display`, which is what requests a
+summary. See
 [Watching a run live](integration-guide.md#watching-a-run-live).
 
 Replayed thinking is billed as input. In one probe against
@@ -92,9 +108,12 @@ count would suggest.
 Anthropic's [preserved-thinking
 documentation](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking)
 binds a thinking block to the model that produced it and to the exact
-history that preceded it. The API enforces the history check by
-default only for accounts created on or after 2026-08-31 00:00 UTC;
-older accounts opt in per request. Probes on 2026-10-29 reproduced it
+history that preceded it. On `claude-opus-5-6`, `claude-sonnet-5-6` and
+`claude-fable-5-2` the API enforces the history check on every account
+(documented; reproduced on one account on 2026-12-28). On earlier models
+it does so by default only for accounts created on or after 2026-08-31
+00:00 UTC, and older accounts opt in per request. Probes on 2026-10-29
+reproduced it
 on `claude-haiku-5-5` and `claude-sonnet-5-5`, and showed that the
 binding also covers the system prompt and the tool list: a block
 replayed under a changed system prompt, an added or removed tool, or
@@ -108,7 +127,14 @@ visible transcript alone. When a request's system prompt or tool list
 differs from the request before it, as on a follow-up that continues
 the history or after a harness `tool_search` load, the loop removes
 the thinking blocks from the stored history itself, so thinking
-produced afterwards is still replayed.
+produced afterwards is still replayed. If the API still rejects a
+request because a block is "bound to a different conversation", the loop
+removes the thinking blocks from the stored history, sends a `warning`,
+and resends the turn. The resent request holds no thinking, so a second
+rejection in the same turn ends the run with outcome `error`, as does a
+rejection of a request that held none. A [batch](batch.md) turn is not
+resent: Anthropic documents that the Batches API drops such blocks by
+default instead of rejecting the request.
 Under sliding-window this starts the first time the budget is
 exceeded, and a trim can also separate a `tool_result` from its
 `tool_use`, which the API rejects
@@ -236,7 +262,8 @@ ends with `stop_reason: "refusal"`, which becomes the run outcome
 verbatim. The adapter reads the `stop_details` object on the streamed
 `message_delta`: `type` (`"refusal"`), `category`, and `explanation`.
 `category` keeps the documented values (`cyber`, `bio`,
-`frontier_llm`, `reasoning_extraction`, `general_harms`), reports any
+`frontier_llm`, `reasoning_extraction`, `general_harms`,
+`cryptanalysis`), reports any
 other non-empty value as `other`, and is empty when the API sends
 null. `type` is capped at 64 bytes and `explanation` at 1 KiB, and a
 malformed field is dropped without discarding the others.
@@ -257,7 +284,9 @@ The gRPC `RunTrace.stop_details` field on `done.trace` mirrors them.
 context window and is truncated) instead makes the harness compact the
 history and retry the turn once; a second overflow ends the run as
 `context_exhausted`. The harness neither retries nor continues after a
-refusal, and tool-choice escalation does not re-prompt after either.
+refusal, and tool-choice escalation does not re-prompt after either, nor
+after `schema_enforcement_failed` (the response did not match an
+enforced schema).
 Refusals cannot be triggered benignly, so the `stop_details` shape is
 documented, not probed.
 
@@ -295,7 +324,9 @@ never deferred, which satisfies the API's rule that not every tool may carry
 list stays byte-stable for the prompt cache. The one exception is a
 loaded tool whose search result is no longer in the request, which is
 sent without the flag (see
-[Lifetime of the loaded set](configuration.md#lifetime-of-the-loaded-set)):
+[Lifetime of the loaded set](configuration.md#lifetime-of-the-loaded-set)).
+Anthropic counts that as a changed tool list, so the loop also drops the
+earlier thinking blocks from that request:
 
 ```json
 "tools": [
@@ -326,14 +357,21 @@ model's `limit`, which the adapter keeps and replays. The result block
 has no deltas. Usage grows during the turn as the API expands the loaded
 definitions, so `message_start` under-reports input tokens, and the
 adapter takes usage from `message_delta`. A result can also reference
-eager tools and the search tool itself; the loop ignores those
-references.
+eager tools and the search tool itself. The loop stores those references
+too, in the order returned, but loads only the deferred tools, because a
+signed thinking block later in the turn is bound to the exact result:
+with one reference missing, the replay is a 400 (probed on 2026-12-28
+against `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-fable-5-2`).
+A name that is not on the request is dropped and logged at debug: the API
+rejects a request that replays one ("Tool reference '...' not found in
+available tools", probed on 2026-12-28 against `claude-opus-5-6` and
+`claude-haiku-5-5`). A result keeps at most 256 references.
 
 The adapter emits a `tool_search` stream event when the call block
 closes and a `tool_search_result` event carrying the referenced tool
 names when the result block closes. The loop records both in the
-assistant message, in stream order, and marks the referenced tools
-loaded. An empty `tool_references` array means the search matched
+assistant message, in stream order, and marks the referenced deferred
+tools loaded. An empty `tool_references` array means the search matched
 nothing. A failed search carries `tool_search_tool_result_error` with
 an `error_code` (`invalid_tool_input`, `unavailable`,
 `too_many_requests`, or `execution_time_exceeded`) and an
@@ -570,7 +608,9 @@ end-to-end against LM Studio. The operationally relevant behaviours:
 Targets the Responses API (`POST /v1/responses`) — a distinct wire
 format from Chat Completions:
 
-- Top-level `instructions` field (not a system message in the array).
+- Top-level `instructions` field (not a system message in the array),
+  except on GPT-6.2 and later; see **System prompt on GPT-6.2 and later**
+  below.
 - Typed `input[]` items: `message`, `function_call`, `function_call_output`,
   replayed `reasoning` items, and `tool_search_call` /
   `tool_search_output` items under [hosted tool search](#hosted-tool-search).
@@ -635,7 +675,10 @@ or without an effort, mirroring the Chat Completions rules; only
 `gpt-5-chat` keeps it. OpenAI documents that the reasoning models
 reject sampling parameters unless the effort is `none`, and omitting
 them is accepted at every effort, so the rules omit them even for
-models whose default effort is `none`. None of this is probed.
+models whose default effort is `none`. OpenAI's API rejected
+`temperature` on `gpt-5.5`, `gpt-5.6` and the 6.x ids and accepted it on
+the `gpt-5.4` family, where the omission is conservative (probed
+2026-12-28).
 
 **Reasoning summaries.** When `reasoningSummary` is explicitly `auto`,
 a request that carries `reasoning.effort` also carries
@@ -646,10 +689,11 @@ with a blank line, so parts do not run together, and a malformed delta
 is dropped rather than failing the turn. With no projected effort the
 request has no `reasoning` object, so no summary is requested. The
 reasoning output item, with its `summary` array, is stored and
-replayed verbatim like any other item. This follows OpenAI's
-documented shapes and has not been probed against OpenAI's own API; it
-was probed through OpenRouter's Responses endpoint on 2026-10-29 (see
-[provider quirks risk 12](provider-quirks.md#9-open-risks)). A record
+replayed verbatim like any other item. The event shapes follow OpenAI's
+documentation. OpenAI's own API accepted the request on every model
+probed on 2026-12-28, but no summary text was captured there; a streamed
+summary was probed through OpenRouter's Responses endpoint on 2026-10-29
+(see [provider quirks risk 12](provider-quirks.md#9-open-risks)). A record
 with no `event:` line, as OpenRouter sends every record, is dispatched
 on its payload's `type`. OpenAI's
 [reasoning guide](https://developers.openai.com/api/docs/guides/reasoning)
@@ -669,13 +713,15 @@ decoding for that one tool while every other tool stays strict. The
 harness still validates every tool input against the schema before
 dispatch.
 
-The replay, include, GPT-5.x effort, and strict behaviour is
-documented, not probed: no live request against an OpenAI endpoint has
-exercised it.
+The include, effort, and strict behaviour is probed on OpenAI's API from
+`gpt-5.4` on. Output replay is probed on `gpt-5.6-sol` and the 6.x ids only
+(`gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol` and `gpt-6.3-astra`) and
+documented for the rest. The o-series and earlier `gpt-5` ids are
+documented only.
 
 **Prompt caching.** The Responses API caches automatically, with no
 breakpoint in the request: the cached prefix covers the tools,
-`instructions` and the input history, and GPT-5.6 and later need a
+the system prompt and the input history, and GPT-5.6 and later need a
 prefix of at least 1,024 tokens. The adapter adds a
 `prompt_cache_key` (the `PromptCacheKey`
 [quirk](provider-quirks.md#21-providerquirks)): the first 32 hex
@@ -698,8 +744,11 @@ is automatic and the key only keeps cache accounting separate per key,
 so a chain of continued follow-ups shares one accounting group and
 every other run has its own. Summariser,
 LLM-judge and guard calls send no key. The Chat Completions adapter
-never sends one, since compatible servers may reject the field. This
-behaviour is documented, not probed.
+never sends one, since compatible servers may reject the field.
+Turn-to-turn caching with a key was probed on 2026-12-28 on
+`gpt-5.6-sol`, `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol` and
+`gpt-6.3-astra`; the routing and accounting rules are documented, not
+probed.
 
 OpenAI documents these request changes as breaking the cached prefix:
 `model`, the tool list (names, descriptions, schemas or order),
@@ -710,12 +759,32 @@ sliding-window drop. The `cacheRead` and `cacheWrite` trace fields
 carry `input_tokens_details.cached_tokens` and `.cache_write_tokens`
 (see [Token usage](trace-inspection.md#token-usage)).
 
-**GPT-6.** GPT-6 Astra and GPT-6.1 Sol call tools only through this
-API, and GPT-6 Sol and Luna only at `reasoning_effort: "none"` on Chat
-Completions, which the harness never sends. Agentic runs on a
-first-party `gpt-6*` id therefore need `provider.type:
-"openai-responses"`; the Chat Completions adapter rejects such a run
-before sending, with an error naming this provider type.
+**Tools on GPT-5.6 and later.** On Chat Completions, first-party
+`gpt-5.6*` and `gpt-6*` models refuse function tools at their default
+effort with a 400 (probed 2026-12-28), and the harness never sends
+`reasoning_effort: "none"`. Agentic runs on these ids therefore need
+`provider.type: "openai-responses"`; the Chat Completions adapter
+rejects such a run before sending, with an error naming this provider
+type. For `gpt-5.6*` it does so only under the `openai` endpoint
+profile, since other hosts are unprobed.
+
+**System prompt on GPT-6.2 and later.** The system prompt goes out as a
+`developer` message at the start of `input`, not as top-level
+`instructions`. These models append `instructions` after `input`, so a
+prompt sent there is never read from the cache (probed 2026-12-28 on
+`gpt-6.2-sol` and `gpt-6.3-astra`). The `SystemAsDeveloperMessage`
+[quirk](provider-quirks.md#21-providerquirks) selects the placement.
+
+**Reasoning after a history edit.** On GPT-6.2 and later the API drops
+replayed reasoning items once earlier history has been edited, as after
+a context-strategy compaction. The request still succeeds, and the
+removal appears only in `response.input_transformations` (probed
+2026-12-28 with an edited message on `gpt-6.2-sol` and
+`gpt-6.3-astra`). Because the system prompt leads the input on these
+models, a follow-up that continues the history under a changed system
+prompt also loses the reasoning it replays, and its prompt cache, once
+(probed 2026-12-28 on the same models). On earlier models the changed
+prompt costs only the cache.
 
 Azure Foundry's `/openai/v1/responses` endpoint is wire-compatible:
 point `provider.baseUrl` at the Azure resource, set
@@ -859,7 +928,8 @@ as a `tool_search_call` and `tool_search_output` with
 `"status": "completed"`: the call's `arguments` is the persisted search
 input, and the output's `tools` lists the request's own definitions of
 the loaded tools, each with `defer_loading: true`, with namespace
-members inside their namespace entry. A rebuilt `function_call` in a
+members inside their namespace entry. An eager function the result named
+is left out. A rebuilt `function_call` in a
 request with the hosted search carries `namespace`: the namespace's
 name for a namespace member, or the function's own name for a flat
 deferred function. The API rejects a rebuilt call to a function that a

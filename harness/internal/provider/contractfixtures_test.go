@@ -77,6 +77,51 @@ func TestAnthropicContract_ClaudeSonnet5OmitsTemperature(t *testing.T) {
 	quirkstest.AssertWireEqual(t, quirkstest.JoinPath("testdata", "quirks", "anthropic", "claude-sonnet-5", "request.json"), body)
 }
 
+// TestAnthropicContract_ClaudeSonnet56RequestBody pins the outbound request
+// for a model that rejects forced tool choice and sampling params: neither
+// reaches the wire, and the reasoning effort does.
+func TestAnthropicContract_ClaudeSonnet56RequestBody(t *testing.T) {
+	must := require.New(t)
+	params := types.StreamParams{
+		Model:           "claude-sonnet-5-6",
+		System:          "You are helpful.",
+		Messages:        contractFixtureMessages(),
+		Tools:           []types.ToolDefinition{contractFixtureTool()},
+		MaxTokens:       4096,
+		Temperature:     types.Float64Ptr(0.5),
+		ToolChoice:      types.ToolChoiceRequired,
+		ReasoningEffort: "max",
+		CacheKey:        "contract-cache-key",
+	}
+	q := quirks.DefaultRegistry().Resolve(quirks.Target{ProviderType: "anthropic", Model: params.Model})
+	body, err := json.Marshal(buildAnthropicRequest(params, true, q))
+	must.NoError(err, "marshal anthropic request")
+	quirkstest.AssertWireEqual(t, quirkstest.JoinPath("testdata", "quirks", "anthropic", "claude-sonnet-5-6", "request.json"), body)
+}
+
+// TestResponsesContract_GPT63RequestBody pins the outbound Responses request
+// for a GPT-6.3 turn, where the system prompt is a developer input message.
+func TestResponsesContract_GPT63RequestBody(t *testing.T) {
+	must := require.New(t)
+	params := types.StreamParams{
+		Model:           "gpt-6.3-astra",
+		System:          "You are helpful.",
+		Messages:        contractFixtureMessages(),
+		Tools:           []types.ToolDefinition{contractFixtureTool()},
+		MaxTokens:       4096,
+		Temperature:     types.Float64Ptr(0.5),
+		ToolChoice:      types.ToolChoiceRequired,
+		ReasoningEffort: "high",
+		CacheKey:        "contract-cache-key",
+	}
+	req, err := buildResponsesRequest(params, openAIResponsesQuirks(params.Model), nil, "")
+	must.NoError(err, "build responses request")
+	req.Stream = true
+	body, err := json.Marshal(req)
+	must.NoError(err, "marshal responses request")
+	quirkstest.AssertWireEqual(t, quirkstest.JoinPath("testdata", "quirks", "openai-responses", "gpt-6.3-astra", "request.json"), body)
+}
+
 // TestResponsesContract_ToolEnabledRequestBody pins the outbound OpenAI
 // Responses request for a tool-enabled turn, including the typed input-item
 // variants and the flat function-tool shape.
@@ -102,7 +147,7 @@ func TestResponsesContract_ToolEnabledRequestBody(t *testing.T) {
 // TestResponsesContract_GPT56RequestBody pins the outbound Responses request
 // for a GPT-5.6 reasoning turn: reasoning.effort projected, temperature
 // omitted despite a non-nil value, strict tools with a normalised schema, and
-// the encrypted-reasoning include. Documented, not probed.
+// the encrypted-reasoning include.
 func TestResponsesContract_GPT56RequestBody(t *testing.T) {
 	must := require.New(t)
 	params := types.StreamParams{

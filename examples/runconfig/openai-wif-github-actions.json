@@ -18,7 +18,7 @@
   "modelRouter": {
     "type": "static",
     "provider": "openai-responses",
-    "model": "gpt-5.4-nano"
+    "model": "gpt-6-luna"
   },
   "promptBuilder": {
     "type": "default"

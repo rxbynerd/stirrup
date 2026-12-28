@@ -202,14 +202,40 @@ func inferenceAttrs(config *types.RunConfig, selection router.ModelSelection, se
 	}
 }
 
-// overflowed reports whether the request exceeded the model's context
-// window: rejected as too large, or stopped because the response filled
-// the window.
-func (a providerAttempt) overflowed() bool {
-	if a.err != nil {
-		return types.IsContextOverflow(a.err)
+// requestFault is a failure of one request the loop can recover from by
+// changing the request and resending the turn. Its value is the failed
+// request's error.type.
+type requestFault string
+
+const (
+	// faultNone is a success, or a failure resending cannot fix.
+	faultNone requestFault = ""
+	// faultContextOverflow is a request that exceeded the model's context
+	// window.
+	faultContextOverflow requestFault = "context_overflow"
+	// faultThinkingBinding is a request rejected because it replays signed
+	// thinking bound to a different conversation.
+	faultThinkingBinding requestFault = "thinking_binding"
+)
+
+// faultOf classifies a request error.
+func faultOf(err error) requestFault {
+	switch {
+	case types.IsContextOverflow(err):
+		return faultContextOverflow
+	case types.IsThinkingBindingMismatch(err):
+		return faultThinkingBinding
 	}
-	return a.result.StopReason == types.StopReasonContextWindowExceeded
+	return faultNone
+}
+
+// fault classifies the attempt's outcome. A response that filled the
+// context window is an overflow although the request succeeded.
+func (a providerAttempt) fault() requestFault {
+	if a.err == nil && a.result.StopReason == types.StopReasonContextWindowExceeded {
+		return faultContextOverflow
+	}
+	return faultOf(a.err)
 }
 
 // requestProvider sends one request and consumes its stream, re-issuing
@@ -217,9 +243,9 @@ func (a providerAttempt) overflowed() bool {
 // Tools run only after a stream completes and a failed attempt appends
 // nothing to history, so a re-issued request cannot repeat a workspace
 // side effect. A failed request is logged, emitted, counted and recorded
-// as an "error" turn before it returns, unless it is a context overflow
-// and retryOverflow says the caller retries it; a successful one is
-// returned for the caller to record. requestTokens is the request's
+// as an "error" turn before it returns, unless recovers reports that the
+// caller changes the request and resends the turn after its fault; a
+// successful one is returned for the caller to record. requestTokens is the request's
 // estimate. Usage reported by failed attempts is charged to tokenTracker and ledger.
 // ctx carries the request's chat span, which each attempt's
 // provider.stream span nests under.
@@ -234,7 +260,7 @@ func (l *AgenticLoop) requestProvider(
 	providerAttrs metric.MeasurementOption,
 	params types.StreamParams,
 	requestTokens int,
-	retryOverflow bool,
+	recovers func(requestFault) bool,
 	windDown string,
 ) providerAttempt {
 	start := time.Now()
@@ -284,13 +310,16 @@ func (l *AgenticLoop) requestProvider(
 		}
 		scrubbedErr := recordSpanError(providerSpan, err)
 		errorType := requestErrorType(ctx, category)
-		overflow := ctx.Err() == nil && types.IsContextOverflow(err)
-		if overflow {
-			errorType = "context_overflow"
+		fault := faultNone
+		if ctx.Err() == nil {
+			fault = faultOf(err)
+		}
+		if fault != faultNone {
+			errorType = string(fault)
 		}
 		providerSpan.SetAttributes(attribute.String("error.type", errorType))
 		providerSpan.End()
-		if retryOverflow && overflow {
+		if fault != faultNone && recovers(fault) {
 			tokenTracker.RecordTurn(discarded)
 			ledger.Charge(discarded)
 			return providerAttempt{tokens: discarded, duration: time.Since(start), retries: retrier.retries, err: err, errText: scrubbedErr, errorType: errorType}
@@ -380,8 +409,8 @@ func (l *AgenticLoop) requestProvider(
 		// The run's cancellation can land after the attempt failed for
 		// another reason; it still decides the request's error type.
 		errorType = requestErrorType(ctx, category)
-		if overflow {
-			errorType = "context_overflow"
+		if fault != faultNone {
+			errorType = string(fault)
 		}
 		return providerAttempt{
 			tokens:    discarded,

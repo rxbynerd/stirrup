@@ -24,6 +24,7 @@ func TestBindRequestThinking_StripsOnlyUnderADifferentBinding(t *testing.T) {
 	cases := []struct {
 		name      string
 		previous  *thinkingBinding
+		rewritten bool
 		system    string
 		tools     []types.ToolDefinition
 		wantSigns []string
@@ -33,6 +34,8 @@ func TestBindRequestThinking_StripsOnlyUnderADifferentBinding(t *testing.T) {
 		{name: "system prompt differs", previous: sent, system: "other", tools: []types.ToolDefinition{readTool}, wantSigns: nil},
 		{name: "tool added", previous: sent, system: "system", tools: []types.ToolDefinition{readTool, writeTool}, wantSigns: nil},
 		{name: "tools removed", previous: sent, system: "system", tools: nil, wantSigns: nil},
+		{name: "history already rewritten", previous: sent, rewritten: true, system: "other", tools: []types.ToolDefinition{readTool}, wantSigns: []string{"sig"}},
+		{name: "tool un-deferred", previous: &thinkingBinding{system: "system", tools: []types.ToolDefinition{{Name: "read_file", Deferred: true}}}, system: "system", tools: []types.ToolDefinition{{Name: "read_file"}}, wantSigns: nil},
 		{name: "tool schema differs", previous: sent, system: "system", tools: []types.ToolDefinition{{Name: "read_file", InputSchema: json.RawMessage(`{}`)}}, wantSigns: nil},
 	}
 	for _, tc := range cases {
@@ -41,6 +44,7 @@ func TestBindRequestThinking_StripsOnlyUnderADifferentBinding(t *testing.T) {
 			check := assert.New(t)
 			loop := buildTestLoop(&mockProvider{})
 			loop.requestBinding = tc.previous
+			loop.historyRewritten = tc.rewritten
 
 			got := loop.bindRequestThinking(context.Background(), tc.system, tc.tools, history)
 
