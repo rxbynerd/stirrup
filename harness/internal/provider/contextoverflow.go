@@ -16,8 +16,16 @@ const openAIContextLengthCode = "context_length_exceeded"
 // anthropicContextOverflow reports whether an Anthropic error response says
 // the prompt, alone or with max_tokens, exceeds the model's context window.
 func anthropicContextOverflow(status int, body []byte) bool {
+	message := anthropicInvalidRequest(status, body)
+	return strings.HasPrefix(message, "prompt is too long") ||
+		strings.Contains(message, "exceed context limit")
+}
+
+// anthropicInvalidRequest returns the lowercased message of an Anthropic
+// 400 invalid_request_error response, or "" for any other response.
+func anthropicInvalidRequest(status int, body []byte) string {
 	if status != http.StatusBadRequest {
-		return false
+		return ""
 	}
 	var resp struct {
 		Error struct {
@@ -26,11 +34,9 @@ func anthropicContextOverflow(status int, body []byte) bool {
 		} `json:"error"`
 	}
 	if json.Unmarshal(body, &resp) != nil || resp.Error.Type != "invalid_request_error" {
-		return false
+		return ""
 	}
-	message := strings.ToLower(resp.Error.Message)
-	return strings.HasPrefix(message, "prompt is too long") ||
-		strings.Contains(message, "exceed context limit")
+	return strings.ToLower(resp.Error.Message)
 }
 
 // openAIContextOverflow reports whether an OpenAI-shaped error response

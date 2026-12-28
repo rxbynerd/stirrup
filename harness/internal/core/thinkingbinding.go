@@ -2,9 +2,11 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"slices"
 
+	"github.com/rxbynerd/stirrup/harness/internal/router"
 	"github.com/rxbynerd/stirrup/types"
 )
 
@@ -55,6 +57,22 @@ func (l *AgenticLoop) bindPreparedTools(toolDefs []types.ToolDefinition, search 
 	sent := l.undeferUnreferenced(toolDefs, search, prepared)
 	l.requestBinding = &thinkingBinding{system: l.requestBinding.system, tools: slices.Clone(sent)}
 	return sent
+}
+
+// reportThinkingRetry logs and emits that a provider rejected a turn's
+// replayed thinking and that the turn is retried without any.
+func (l *AgenticLoop) reportThinkingRetry(ctx context.Context, turn int, selection router.ModelSelection, attempt providerAttempt) {
+	l.Logger.WarnContext(ctx, "replayed thinking blocks rejected; dropping them from the history and retrying the turn",
+		"turn", turn,
+		"provider", selection.Provider,
+		"model", selection.Model,
+		"error", attempt.errText,
+	)
+	_ = l.Transport.Emit(types.HarnessEvent{
+		Type: "warning",
+		Message: fmt.Sprintf("provider %s (%s) rejected the model's earlier thinking on turn %d because the conversation before it changed; removing all earlier thinking from the history and retrying the turn once",
+			selection.Provider, selection.Model, turn),
+	})
 }
 
 func hasThinkingBlocks(messages []types.Message) bool {

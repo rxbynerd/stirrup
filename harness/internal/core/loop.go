@@ -1042,19 +1042,48 @@ func (l *AgenticLoop) runInnerLoop(
 
 		// A request that exceeds the context window gets one forced
 		// compaction and retry per turn; a second overflow ends the run.
-		// Each request has its own chat span, ended on every path below.
+		// One rejected for the thinking it replays is resent without any,
+		// so a repeat of that rejection has nothing left to drop and ends
+		// the run. Each request has its own chat span, ended on every path
+		// below.
 		var attempt providerAttempt
 		var chat trace.ChatSpan
 		var chatCtx context.Context
 		rejected := 0
+		recovers := func(fault requestFault) bool {
+			switch fault {
+			case faultContextOverflow:
+				return rejected == 0
+			case faultThinkingBinding:
+				return hasThinkingBlocks(params.Messages)
+			}
+			return false
+		}
 		for {
 			chatCtx, chat = l.startChatSpan(ctx, config, turn, selection, selectedProvider, params)
-			attempt = l.requestProvider(chatCtx, config, tokenTracker, ledger, turn, selection, selectedProvider, providerAttrs, params, requestTokens, rejected == 0, windDown)
+			attempt = l.requestProvider(chatCtx, config, tokenTracker, ledger, turn, selection, selectedProvider, providerAttrs, params, requestTokens, recovers, windDown)
 			if attempt.err == nil && attempt.inputReported {
 				calibration.observe(requestTokens, attempt.tokens.Input)
 			}
-			if ctx.Err() != nil || !attempt.overflowed() {
+			fault := attempt.fault()
+			if ctx.Err() != nil || fault == faultNone {
 				break
+			}
+			if fault == faultThinkingBinding {
+				if !recovers(fault) {
+					break
+				}
+				chat.End(trace.ChatSpanEnd{Summary: attempt.summary, Record: sentRecord(turn, selection.Model, params), ErrorType: attempt.errorType, ErrorText: attempt.errText})
+				l.reportThinkingRetry(chatCtx, turn, selection, attempt)
+				stripped := types.StripThinkingBlocks(messages)
+				freed := estimateCurrentTokens(messages, structuredResults) - estimateCurrentTokens(stripped, structuredResults)
+				messages = stripped
+				preparedMessages = types.StripThinkingBlocks(preparedMessages)
+				params.Messages = l.presentToolReferences(preparedMessages)
+				requestTokens -= freed
+				budget.prepare.CurrentTokens -= freed
+				l.lastContextTokens.Store(int64(requestTokens))
+				continue
 			}
 			if attempt.err == nil {
 				// The response filled the window: its tokens are charged
