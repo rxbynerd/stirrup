@@ -46,6 +46,20 @@ effort field. Sonnet 5.5, Opus 5.5 and Fable 5.1 reject forced tool
 choice, so the harness never sends `tool_choice` `any` or `tool` to
 them.
 
+**Current models.** The recommended ids are `claude-opus-5-6`,
+`claude-sonnet-5-6`, `claude-haiku-5-5` and `claude-fable-5-2`.
+`claude-mythos-5-2` is available only to organisations Anthropic has
+verified.
+
+- **Data retention.** `claude-opus-5-6`, `claude-fable-5-2` and
+  `claude-mythos-5-2` require 30-day data retention on the organisation
+  or workspace. Without it the API answers 400, or 404 for Mythos
+  (documented, 2026-12-28).
+- **Default effort.** `claude-opus-5-6`, `claude-sonnet-5-6` and
+  `claude-haiku-5-5` default to `medium` (documented, 2026-12-28).
+  `claude-sonnet-5-5` defaults to `high`, so set
+  `--reasoning-effort high` to keep that depth on `claude-sonnet-5-6`.
+
 ### Thinking-block replay
 
 Claude models that think by default stream `thinking` blocks alongside
@@ -74,7 +88,11 @@ reasoning text as it arrives, which the loop sends to the control
 plane as `thinking_delta` events after its secret carry (see
 [Control-stream scrubbing](security.md#control-stream-scrubbing)); the complete block remains the only
 thing persisted. A block whose reasoning text is empty, the
-`claude-sonnet-5-5` default, produces no `thinking_delta`. See
+`claude-sonnet-5-5` default, produces no `thinking_delta`. On
+`claude-opus-5-6` and `claude-sonnet-5-6`, a thinking block's summary
+arrives only after the reasoning in that block ends (documented,
+2026-12-28), so its `thinking_delta` events come in one burst rather
+than while the model thinks. See
 [Watching a run live](integration-guide.md#watching-a-run-live).
 
 Replayed thinking is billed as input. In one probe against
@@ -731,12 +749,26 @@ sliding-window drop. The `cacheRead` and `cacheWrite` trace fields
 carry `input_tokens_details.cached_tokens` and `.cache_write_tokens`
 (see [Token usage](trace-inspection.md#token-usage)).
 
-**GPT-6.** GPT-6 Astra and GPT-6.1 Sol call tools only through this
-API, and GPT-6 Sol and Luna only at `reasoning_effort: "none"` on Chat
-Completions, which the harness never sends. Agentic runs on a
-first-party `gpt-6*` id therefore need `provider.type:
-"openai-responses"`; the Chat Completions adapter rejects such a run
-before sending, with an error naming this provider type.
+**Tools on GPT-5.6 and later.** On Chat Completions, first-party
+`gpt-5.6*` and `gpt-6*` models refuse function tools at their default
+effort with a 400 (probed 2026-12-28), and the harness never sends
+`reasoning_effort: "none"`. Agentic runs on these ids therefore need
+`provider.type: "openai-responses"`. For a first-party `gpt-6*` id the
+Chat Completions adapter rejects such a run before sending, with an
+error naming this provider type.
+
+**System prompt on GPT-6.2 and later.** The system prompt goes out as a
+`developer` message at the start of `input`, not as top-level
+`instructions`. These models append `instructions` after `input`, so a
+prompt sent there is never read from the cache (probed 2026-12-28 on
+`gpt-6.2-sol` and `gpt-6.3-astra`).
+
+**Reasoning after a history edit.** On GPT-6.2 and later the API drops
+replayed reasoning items once earlier history has been edited, as after
+a context-strategy compaction. The request still succeeds, and the
+removal appears only in `response.input_transformations` (probed
+2026-12-28 with an edited message on `gpt-6.2-sol` and
+`gpt-6.3-astra`).
 
 Azure Foundry's `/openai/v1/responses` endpoint is wire-compatible:
 point `provider.baseUrl` at the Azure resource, set
