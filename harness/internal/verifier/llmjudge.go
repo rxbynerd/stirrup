@@ -30,7 +30,9 @@ Respond with ONLY a JSON object in this exact format:
 
 Do not include any text outside the JSON object.`
 
-	judgeMaxTokens = 1024
+	// judgeMaxTokens covers a thinking model's reasoning as well as the
+	// verdict text, since both count towards the response cap.
+	judgeMaxTokens = 4096
 	// judgeTemperature is transmitted as an explicit 0.0 (greedy decoding)
 	// via StreamParams.Temperature's pointer type, which distinguishes
 	// "explicit zero" from "unset" on the wire.

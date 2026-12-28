@@ -85,7 +85,7 @@ func TestLLMJudgeVerifier_PassingVerdict(t *testing.T) {
 
 	// Verify the provider was called with correct parameters.
 	check.Equal("claude-haiku-5-5", prov.lastParams.Model)
-	check.Equal(judgeMaxTokens, prov.lastParams.MaxTokens)
+	check.Equal(4096, prov.lastParams.MaxTokens, "the cap must leave room for thinking before the verdict")
 	check.Equal(types.ReasoningSummaryOff, prov.lastParams.ReasoningSummary)
 	must.NotNil(prov.lastParams.Temperature)
 	check.InDelta(judgeTemperature, *prov.lastParams.Temperature, 0)

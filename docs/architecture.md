@@ -733,7 +733,8 @@ back as a user message. Three implementations ship:
   classifier prompts](security.md#judge-and-classifier-prompts)).
   Malformed responses, including a verdict without the nonce or one
   from a stream that ended other than at `end_turn` or
-  `stop_sequence` (for example at the 1024-token cap), are treated as
+  `stop_sequence` (for example at the 4096-token cap, which covers the
+  model's thinking as well as the verdict), are treated as
   failures with the raw response preserved in details. A well-formed
   verdict's string `reasoning` is kept, scrubbed, in details.
 - **`composite`** — chains multiple sub-verifiers.
